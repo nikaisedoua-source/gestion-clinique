@@ -119,6 +119,7 @@ Utiliser uniquement des dossiers fictifs et des tests synthétiques. Ne saisir, 
 - `lancer.py`, `Lancer.command`, `Lancer.bat`, `lancer.sh` : lanceurs macOS, Windows et Linux (premier administrateur, ouverture du navigateur).
 - `Essai.command`, `Essai.bat`, `essai.sh` et `demo.py` : version d’essai (base `essai/` recréée à chaque lancement, patients fictifs, connexion en un clic par profil, port 8766).
 - `GUIDE.md` : guide d’utilisation et scénarios d’essai pour les testeurs.
+- `PLAN-VERSION-PATIENT.md` : plan d’un futur portail patient (cadre légal ARTCI, architecture, étapes); rien n’est encore développé.
 - `tests/` : essais d’intégration sur base temporaire.
 - `.github/workflows/tests.yml` : essais automatiques sous Ubuntu, Windows et macOS.
 - `clinic-demo.sqlite3` et `sauvegardes/` : base locale créée au démarrage et ses copies; elles ne doivent jamais être commitées.

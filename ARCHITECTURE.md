@@ -2,7 +2,7 @@
 
 ## État du projet
 
-Le dépôt contient un prototype Python avec interface Web, SQLite, comptes nominatifs et notifications WebSocket. Les données de démonstration sont fictives. Le code et la base restent sur l’ordinateur de la clinique; seul le code est suivi dans le dépôt Git privé.
+Le dépôt contient un prototype Python avec interface Web, SQLite, comptes nominatifs et notifications WebSocket. Les données de démonstration sont fictives. Le code et la base restent sur l’ordinateur de la clinique; seul le code est suivi dans le dépôt Git, public, qui ne contient que du code et des données fictives.
 
 La version actuelle n’est pas un dossier médical électronique prêt à être utilisé en soins. Les rôles réduisent l’accès à certaines fonctions et catégories de notes, mais ces règles n’ont pas fait l’objet d’une validation clinique, légale ou indépendante. La clinique est le Centre Médical N’Dotré, en Côte d’Ivoire (arrêté n° 00934/MSHPCMU/DEPPS); la conformité au droit ivoirien n’a pas encore été évaluée.
 
@@ -37,6 +37,10 @@ Les comptes devront être nominatifs et révocables. Les droits devront suivre l
 - **Laboratoire :** étiquettes et suivi des prélèvements, contrôle qualité, connexion éventuelle des automates.
 - **Caisse :** clôture de caisse signée, avoirs et remboursements, relevés pour la CMU et les assurances.
 - **Exploitation :** copie chiffrée hors site des sauvegardes, exercice de restauration, authentification multifacteur.
+
+## Version patient
+
+Un accès des patients à leurs documents est envisagé, sans être développé. Le plan, avec les conditions légales préalables, figure dans `PLAN-VERSION-PATIENT.md`.
 
 ## Conditions avant les données réelles
 
