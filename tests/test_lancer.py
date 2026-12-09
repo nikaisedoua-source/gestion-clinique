@@ -60,9 +60,13 @@ class ModeEssai(unittest.TestCase):
         proc, port = self.run_essai({})
         try:
             base = f'http://127.0.0.1:{port}'
-            for _ in range(80):
+            deadline = time.time() + 120  # machines lentes : préparation des comptes et du scénario
+            while True:
                 try: urllib.request.urlopen(base + '/api/health', timeout=1); break
-                except OSError: time.sleep(0.25)
+                except OSError:
+                    if proc.poll() is not None: self.fail('Le serveur d\'essai s\'est arrêté :\n' + proc.stdout.read())
+                    if time.time() > deadline: self.fail('Le serveur d\'essai ne répond pas après 120 s')
+                    time.sleep(0.5)
             d = json.load(urllib.request.urlopen(base + '/api/demo'))
             self.assertTrue(d['demo'])
             self.assertEqual({a['role'] for a in d['accounts']}, set(app.ROLES))
