@@ -16,7 +16,8 @@ L’ergonomie s’inspire des pratiques des grands dossiers patients hospitalier
 8. **Biologiste** : valide. La validation doit être faite par une autre personne que la saisie. Un résultat validé ne se modifie plus : il se *rectifie* avec un motif, l’ancienne version restant dans l’historique et sur la fiche. Une demande non validée peut être annulée avec un motif.
 9. **Valeur critique** : un résultat validé comportant une valeur critique apparaît en rouge dans le dossier et sur le tableau du jour jusqu’à ce qu’un infirmier ou médecin indique l’avoir prise en compte (nom, heure et action notés).
 10. **Caisse** : liste des actes non facturés (consultations, analyses) et des factures non soldées. La facture reprend les tarifs, les actes ajoutés, le taux de prise en charge (CMU 70 % par défaut) et la part patient. Paiements partiels en espèces, Orange Money, MTN MoMo, Moov Money, Wave, carte ou chèque, avec référence de transaction et monnaie à rendre. Le reçu A5 est pensé pour rassurer le patient : cachet *PAYÉ*, *ACOMPTE* ou *À RÉGLER*, détail des prestations, part prise en charge et part patient, montant reçu et reste à payer, montant en lettres, mode et référence de chaque paiement, nom de la personne qui a encaissé et case cachet/signature. Une facture s’annule avec un motif, jamais ne s’efface. Le journal de caisse du jour totalise par mode de paiement.
-11. **Administration** : création, modification, réinitialisation du mot de passe et désactivation des comptes; coordonnées de la clinique imprimées en pied de page; tarifs; sauvegardes; journal d’audit filtrable.
+11. **Contacter le patient** : depuis le dossier, message prêt à envoyer par WhatsApp, SMS ou e-mail, ou appel, selon le canal préféré noté à l’accueil (« Refuse d’être contacté » désactive tout). Les modèles (résultats disponibles, rappel de contrôle, paiement reçu) ne contiennent **ni résultat ni diagnostic**. Le message s’ouvre dans l’application du poste (WhatsApp Web, téléphone, messagerie) et c’est l’agent qui l’envoie : aucun compte payant n’est nécessaire. Chaque contact est inscrit au journal d’audit. Un envoi automatique (WhatsApp Business, passerelle SMS) reste possible plus tard.
+12. **Administration** : création, modification, réinitialisation du mot de passe et désactivation des comptes; coordonnées de la clinique imprimées en pied de page; tarifs; sauvegardes; journal d’audit filtrable.
 
 Documents imprimables : fiche de résultats (`/print/lab/<id>`, mention *PROVISOIRE* avant validation), fiche de consultation, ordonnance A5 et reçu de caisse.
 
@@ -25,6 +26,8 @@ Le catalogue des analyses, les unités, les normes, les seuils critiques, les ch
 Le code se trouve dans ce dépôt sur le disque de la clinique. Le dépôt GitHub associé est public : il ne contient que du code et des données fictives. La base SQLite, les sauvegardes et les secrets sont exclus de Git; les données restent sur cet ordinateur.
 
 ## Lancer sur cet ordinateur (macOS, Windows, Linux)
+
+> **Pour tester sans difficulté** : double-cliquez sur `Essai.command` (macOS), `Essai.bat` (Windows) ou `essai.sh` (Linux). Une base séparée de patients fictifs est créée et chaque métier entre en un clic, sans mot de passe. Pas à pas et scénarios d’essai : **[GUIDE.md](GUIDE.md)**.
 
 Python 3.10 ou plus récent suffit (aucun paquet à installer). Le plus simple est de double-cliquer sur le lanceur de votre système, dans le dossier du projet :
 
@@ -114,6 +117,8 @@ Utiliser uniquement des dossiers fictifs et des tests synthétiques. Ne saisir, 
 - `sauvegarde.py` : sauvegardes vérifiées et rotation.
 - `static/` : interface Web, logo de la clinique et feuille de style d’impression.
 - `lancer.py`, `Lancer.command`, `Lancer.bat`, `lancer.sh` : lanceurs macOS, Windows et Linux (premier administrateur, ouverture du navigateur).
+- `Essai.command`, `Essai.bat`, `essai.sh` et `demo.py` : version d’essai (base `essai/` recréée à chaque lancement, patients fictifs, connexion en un clic par profil, port 8766).
+- `GUIDE.md` : guide d’utilisation et scénarios d’essai pour les testeurs.
 - `tests/` : essais d’intégration sur base temporaire.
 - `.github/workflows/tests.yml` : essais automatiques sous Ubuntu, Windows et macOS.
 - `clinic-demo.sqlite3` et `sauvegardes/` : base locale créée au démarrage et ses copies; elles ne doivent jamais être commitées.

@@ -39,5 +39,52 @@ class PremierLancement(unittest.TestCase):
             self.assertTrue(os.access(ROOT / 'lancer.sh', os.X_OK))
 
 
+
+class ModeEssai(unittest.TestCase):
+    """Version d'essai : base séparée, patients fictifs, connexion en un clic par profil."""
+
+    def run_essai(self, env_extra, args=('--essai',)):
+        import socket, subprocess, time, json, urllib.request
+        with socket.socket() as so:
+            so.bind(('127.0.0.1', 0)); port = so.getsockname()[1]
+        d = tempfile.mkdtemp()
+        env = {**os.environ, 'CLINIC_NO_BROWSER': '1', 'CLINIC_PORT': str(port), 'PYTHONUTF8': '1', **env_extra}
+        for k in ('CLINIC_DB', 'CLINIC_ERROR_LOG', 'CLINIC_BACKUP_DIR'): env.pop(k, None)
+        env['CLINIC_DB'] = env_extra.get('CLINIC_DB', str(Path(d) / 'clinique.sqlite3'))
+        proc = subprocess.Popen([sys.executable, str(ROOT / 'lancer.py'), *args], cwd=d, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8')
+        return proc, port
+
+    def test_connexion_en_un_clic(self):
+        import json, time, urllib.request, http.cookiejar
+        proc, port = self.run_essai({})
+        try:
+            base = f'http://127.0.0.1:{port}'
+            for _ in range(80):
+                try: urllib.request.urlopen(base + '/api/health', timeout=1); break
+                except OSError: time.sleep(0.25)
+            d = json.load(urllib.request.urlopen(base + '/api/demo'))
+            self.assertTrue(d['demo'])
+            self.assertEqual({a['role'] for a in d['accounts']}, set(app.ROLES))
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            req = urllib.request.Request(base + '/api/login', json.dumps({'username': 'infirmier', 'demo': True}).encode(),
+                                         {'Content-Type': 'application/json', 'Origin': base})
+            me = json.load(op.open(req))
+            self.assertEqual(me['role'], 'nurse')
+            board = json.load(op.open(base + '/api/board'))
+            self.assertGreaterEqual(len(board), 3)
+            self.assertEqual(board[0]['triage']['level'], 'Urgent')  # l'enfant fébrile du scénario
+        finally:
+            proc.terminate(); proc.wait(10)
+        self.assertTrue((ROOT / 'essai' / 'essai.sqlite3').exists())
+
+    def test_essai_refuse_sur_une_autre_base(self):
+        import subprocess
+        env = {**os.environ, 'CLINIC_DEMO': '1', 'CLINIC_NO_BROWSER': '1', 'CLINIC_DB': str(Path(tempfile.mkdtemp()) / 'clinique.sqlite3')}
+        r = subprocess.run([sys.executable, '-c', 'import app; app.main()'], cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('essai', r.stderr)
+
+
 if __name__ == '__main__':
     unittest.main()

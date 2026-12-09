@@ -16,7 +16,7 @@ const BOARD = [...FRONT, 'cashier'];
 const ADMIN = ['admin'];
 const NAV_ROLES = { board: BOARD, lab: LAB, billing: BILLING, admin: ADMIN };
 const DEPT_ROLE = { 'Accueil': ['admin', 'reception'], 'Caisse': BILLING, 'Médecin': CARE, 'Laboratoire': LAB };
-const PATIENT_LABELS = { sex: 'Sexe', birth_date: 'Date de naissance', phone: 'Téléphone 1', phone2: 'Téléphone 2', profession: 'Profession', nationality: 'Nationalité', residence: 'Résidence habituelle', current_residence: 'Résidence actuelle', marital_status: 'Statut conjugal', social_protection: 'Protection sociale' };
+const PATIENT_LABELS = { sex: 'Sexe', birth_date: 'Date de naissance', phone: 'Téléphone 1', phone2: 'Téléphone 2', email: 'E-mail', contact_pref: 'Contact préféré', profession: 'Profession', nationality: 'Nationalité', residence: 'Résidence habituelle', current_residence: 'Résidence actuelle', marital_status: 'Statut conjugal', social_protection: 'Protection sociale' };
 const STEP_CLASS = { 'En attente': 'wait', 'Consultation faite': 'seen', 'Au laboratoire': 'lab', 'Résultats disponibles': 'ready' };
 const AUDIT_LABEL = {
   connexion: 'Connexion', deconnexion: 'Déconnexion', consultation_dossier: 'Ouverture du dossier', creation_patient: 'Création du dossier',
@@ -146,6 +146,7 @@ function showLogin(message = '') {
     <small class="setup-hint">Premier compte à créer depuis le terminal avec <code>python3 app.py --create-user NOM admin</code>. Les autres comptes se créent ensuite dans Administration.</small></form>`;
   document.body.append(x);
   $('input', x).focus();
+  demoPicker(x, message).catch(() => {});
   $('form', x).onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     try {
@@ -155,11 +156,78 @@ function showLogin(message = '') {
   };
 }
 
+// Mode essai : un bouton par profil, sans mot de passe (base d'essai uniquement, voir lancer.py --essai).
+const DEMO_HINT = { reception: 'Créer et retrouver les patients, ouvrir les visites', nurse: 'Constantes, consultation, ordonnance, analyses',
+  clinician: 'Consultation, ordonnance, analyses, valeurs critiques', lab_technician: 'Saisir les résultats d\'analyses',
+  lab_verifier: 'Valider les résultats (double contrôle)', cashier: 'Factures, paiements Mobile Money, reçus', admin: 'Comptes, tarifs, sauvegardes, journal d\'audit' };
+async function demoPicker(x, message) {
+  const d = await (await fetch('/api/demo', { cache: 'no-store' })).json();
+  if (!d.demo) return;
+  state.demo = true;
+  const form = $('form', x);
+  form.innerHTML = `<small class="eyebrow">MODE ESSAI · DONNÉES FICTIVES</small><h1>Choisissez un profil</h1>
+    <p>Aucun mot de passe : chaque bouton ouvre l'application avec les droits de ce métier. Les patients sont inventés et repartent de zéro à chaque lancement.</p>
+    <div class="demo-roles">${d.accounts.map(a => `<button type="button" data-u="${esc(a.username)}" class="demo-role"><span class="avatar sm" aria-hidden="true">${esc((ROLE_LABEL[a.role] || a.role).slice(0, 2).toUpperCase())}</span>
+      <span><b>${esc(ROLE_LABEL[a.role] || a.role)}</b><small>${esc(DEMO_HINT[a.role] || '')}</small></span></button>`).join('')}</div>
+    <p class="login-error">${esc(message)}</p>
+    <small class="setup-hint">Guide d'utilisation : <a href="https://github.com/nikaisedoua-source/gestion-clinique/blob/main/GUIDE.md" target="_blank" rel="noopener">GUIDE.md</a> (aussi dans le dossier de l'application).</small>`;
+  $$('.demo-role', form).forEach(b => b.onclick = async () => {
+    try { state.me = await api('/api/login', { username: b.dataset.u, demo: true }); x.remove(); await start(); }
+    catch (err) { $('.login-error', form).textContent = err.message; }
+  });
+  $('.demo-role', form)?.focus();
+}
+
+// Contacter le patient : WhatsApp, SMS, appel ou e-mail depuis l'appareil de la clinique (aucun compte payant).
+const CHANNELS = [
+  { key: 'WhatsApp', label: 'WhatsApp', needs: 'phone' }, { key: 'SMS', label: 'SMS', needs: 'phone' },
+  { key: 'Appel', label: 'Appeler', needs: 'phone' }, { key: 'E-mail', label: 'E-mail', needs: 'email' }];
+// Numéro au format international ; les numéros ivoiriens à 10 chiffres reçoivent l'indicatif 225.
+function intlPhone(raw) {
+  let n = String(raw || '').replace(/[^\d+]/g, '');
+  if (n.startsWith('+')) n = n.slice(1);
+  else if (n.length === 10) n = '225' + n;          // 07 08 09 10 11 → 2250708091011
+  else if (n.startsWith('00')) n = n.slice(2);      // 00225… → 225…
+  return n.length >= 8 ? n : '';
+}
+function contactText(p) {
+  const f = $('#contactForm'), t = state.ref.message_templates[f.elements.template.value];
+  const date = f.elements.date.value ? dateFr(f.elements.date.value) : '……';
+  return t.text.replace('{prenom}', p.first_name || '').replace('{clinique}', "le Centre Médical N'Dotré").replace('{date}', date).replace('{montant}', '……');
+}
+function openContact(p) {
+  const f = $('#contactForm'); f.reset();
+  $('#contactTitle').textContent = `Contacter ${fullName(p)}`;
+  $('#contactTemplate').innerHTML = Object.entries(state.ref.message_templates).map(([k, t]) => `<option value="${esc(k)}">${esc(t.label)}</option>`).join('');
+  const refuses = p.contact_pref === "Refuse d'être contacté";
+  const phone = intlPhone(p.phone) || intlPhone(p.phone2);
+  $('#contactWarn').innerHTML = refuses ? '<div class="allergy-strip">Le patient a refusé d\'être contacté.</div>'
+    : (!phone && !p.email ? '<div class="allergy-strip unknown">Aucun téléphone ni e-mail dans le dossier : complétez l\'identité.</div>' : '');
+  const sync = () => { $('#contactExtra').hidden = f.elements.template.value !== 'rappel'; f.elements.text.value = contactText(p); };
+  f.elements.template.onchange = sync; f.elements.date.onchange = sync; sync();
+  $('#contactChannels').innerHTML = CHANNELS.map(c => {
+    const ok = !refuses && (c.needs === 'phone' ? phone : p.email);
+    const pref = p.contact_pref === c.key;
+    return `<button type="button" data-ch="${esc(c.key)}" class="${pref ? 'primary' : 'ghost'}" ${ok ? '' : 'disabled'}>${esc(c.label)}${pref ? ' · préféré' : ''}</button>`;
+  }).join('');
+  $$('#contactChannels button').forEach(b => b.onclick = async () => {
+    const ch = b.dataset.ch, text = f.elements.text.value.trim(), tpl = ch === 'Appel' ? 'appel' : f.elements.template.value;
+    const enc = encodeURIComponent(text);
+    const url = { WhatsApp: `https://wa.me/${phone}?text=${enc}`, SMS: `sms:+${phone}?&body=${enc}`, Appel: `tel:+${phone}`,
+      'E-mail': `mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent("Centre Médical N'Dotré")}&body=${enc}` }[ch];
+    try { await api('/api/patients/contact', { patient_id: p.id, channel: ch, template: tpl }); } catch (x) { return fail(x); }
+    window.open(url, ch === 'WhatsApp' ? '_blank' : '_self', 'noopener');
+    $('#contactDialog').close(); toast(`${ch === 'Appel' ? 'Appel' : 'Message'} préparé (${ch}) — tracé dans le journal.`);
+  });
+  $('#contactDialog').showModal();
+}
+
 async function start() {
   state.ref = await api('/api/referentiel');
   const who = state.me.full_name || state.me.username;
   $('#identity').innerHTML = `<span class="avatar sm me" aria-hidden="true">${esc(initials(...who.split(/\s+/)))}</span><span><b>${esc(who)}</b><small>${esc(ROLE_LABEL[state.me.role] || state.me.role)}</small></span>`;
   $('#logout').hidden = false;
+  if (state.demo) { $('#logout').textContent = 'Changer de profil'; document.body.classList.add('demo-mode'); }
   $('#newPatient').hidden = !can(FRONT);
   $$('#nav [data-roles]').forEach(b => { b.hidden = !can(NAV_ROLES[b.dataset.roles]); });
   $('#noteDept').innerHTML = Object.keys(DEPT_ROLE).filter(d => can(DEPT_ROLE[d])).map(d => `<option>${esc(d)}</option>`).join('');
@@ -382,6 +450,7 @@ function renderPatient(d) {
       <div class="act-more">
         ${can(FRONT) && !visitOpen ? '<button id="btnVisit" class="small">＋ Ouvrir une visite</button>' : ''}
         ${can(CARE) ? '<button id="btnAllergy" class="small ghost">Allergies</button>' : ''}
+        ${can([...FRONT, ...BILLING]) ? '<button id="btnContact" class="small ghost">Contacter le patient</button>' : ''}
         ${can(noteRoles) ? '<button id="btnNote" class="small ghost">Note</button>' : ''}
         ${can(FRONT) ? '<button id="btnEdit" class="small ghost">Modifier l\'identité</button>' : ''}
         ${can(FRONT) && visitOpen ? '<button id="btnClose" class="small ghost">Clôturer la visite</button>' : ''}
@@ -402,6 +471,7 @@ function renderPatient(d) {
   on('#btnRx', openRxDialog);
   on('#btnLab', openLabDialog);
   on('#btnBill', async () => { state.billPid = p.id; state.billDirty = false; await showView('caisse'); });
+  on('#btnContact', () => openContact(d.patient));
   on('#btnNote', () => { $('#noteForm').reset(); $('#noteDialog').showModal(); });
   bindDocButtons($('#patient'));
 }

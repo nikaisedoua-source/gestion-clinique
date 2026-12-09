@@ -168,6 +168,17 @@
   <div class="actions"><button type="button" class="ghost" data-close>Annuler</button><button>Ajouter</button></div>
 </form></dialog>
 
+<dialog id="contactDialog"><form id="contactForm" method="dialog">
+  <button type="button" class="close" data-close>×</button>
+  <small class="eyebrow">CONTACTER LE PATIENT</small><h2 id="contactTitle">Envoyer un message</h2>
+  <div id="contactWarn"></div>
+  <div class="two"><label>Message<select name="template" id="contactTemplate"></select></label>
+    <label id="contactExtra">Date du contrôle<input name="date" type="date"></label></div>
+  <label>Texte (modifiable)<textarea name="text" rows="5" maxlength="900"></textarea></label>
+  <p class="hint">Le message part du téléphone ou de la messagerie de la clinique. N'y mettez ni résultat ni diagnostic : WhatsApp, SMS et e-mail ne sont pas des canaux sécurisés.</p>
+  <div class="channels" id="contactChannels"></div>
+</form></dialog>
+
 <dialog id="askDialog"><form id="askForm" method="dialog">
   <button type="button" class="close" data-close>×</button>
   <h2 id="askTitle"></h2><p class="hint" id="askText"></p>

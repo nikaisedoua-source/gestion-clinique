@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parent
 DB = Path(os.getenv('CLINIC_DB') or ROOT / 'clinic-demo.sqlite3')
 WEB = ROOT / 'static'
 PORT = int(os.getenv('CLINIC_PORT', '8765'))
+# Mode essai : connexion en un clic par profil, réservé à une base d'essai (nom contenant « essai »).
+DEMO = os.getenv('CLINIC_DEMO') == '1'
 BACKUP_DIR = Path(os.getenv('CLINIC_BACKUP_DIR') or ROOT / 'sauvegardes')
 BACKUP_HOURS = float(os.getenv('CLINIC_BACKUP_HOURS', '6'))
 BACKUP_KEEP = int(os.getenv('CLINIC_BACKUP_KEEP', '60'))
@@ -495,6 +497,11 @@ class H(SimpleHTTPRequestHandler):
             with db() as c: c.execute('SELECT 1').fetchone()
             return self.js({'ok': True, 'time': now()})
         if path == '/ws' and self.headers.get('Upgrade', '').lower() == 'websocket': return self.ws()
+        if path == '/api/demo':
+            if not DEMO: return self.js({'demo': False})
+            with db() as c:
+                rows = c.execute('SELECT username, full_name, role FROM users WHERE active=1 ORDER BY created_at').fetchall()
+            return self.js({'demo': True, 'accounts': [dict(r) for r in rows]})
         if path == '/api/me':
             s = session_for(self)
             if not s: return self.err('Connexion requise', 401)
@@ -518,6 +525,7 @@ class H(SimpleHTTPRequestHandler):
         with db() as c: cl = clinic(c)
         return self.js({'clinic': cl, 'panels': ref.PANELS, 'consultation': ref.CONSULTATION_SECTIONS,
                         'patient_fields': {k: list(v[1]) for k, v in ref.PATIENT_FIELDS.items()},
+                        'message_templates': {k: {'label': v[0], 'text': v[1]} for k, v in ref.MESSAGE_TEMPLATES.items()},
                         'drugs': ref.DRUGS, 'allergy_classes': list(ref.ALLERGY_CLASSES), 'allergy_severity': ref.ALLERGY_SEVERITY,
                         'payment_methods': ref.PAYMENT_METHODS, 'critical': ref.CRITICAL, 'roles': ROLES})
 
@@ -770,7 +778,7 @@ class H(SimpleHTTPRequestHandler):
         s = self.auth(write=True)
         if not s: return
         routes = {
-            '/api/logout': self.w_logout, '/api/patients': self.w_patient_create, '/api/patients/update': self.w_patient_update,
+            '/api/logout': self.w_logout, '/api/patients': self.w_patient_create, '/api/patients/update': self.w_patient_update, '/api/patients/contact': self.w_patient_contact,
             '/api/visits': self.w_visit, '/api/visits/close': self.w_visit_close, '/api/consultations': self.w_consultation,
             '/api/allergies': self.w_allergy, '/api/allergies/remove': self.w_allergy_remove, '/api/prescriptions': self.w_prescription, '/api/prescriptions/check': self.w_prescription_check,
             '/api/lab-orders': self.w_lab_order, '/api/lab-orders/results': self.w_lab_results, '/api/lab-orders/validate': self.w_lab_validate,
@@ -794,7 +802,7 @@ class H(SimpleHTTPRequestHandler):
             if until > t: return self.err('Trop de tentatives; réessayez plus tard.', 429)
         username = str(d.get('username', '')).strip().lower(); pw = str(d.get('password', ''))
         with db() as c: u = c.execute('SELECT * FROM users WHERE username=? AND active=1', (username,)).fetchone()
-        if not u or not password_ok(pw, u['password_hash']):
+        if not u or not ((DEMO and d.get('demo') is True) or password_ok(pw, u['password_hash'])):
             with FAIL_LOCK:
                 count, until = LOGIN_FAILS.get(ip, (0, 0)); count += 1
                 LOGIN_FAILS[ip] = (0, t + 900) if count >= 5 else (count, 0)
@@ -868,6 +876,19 @@ class H(SimpleHTTPRequestHandler):
             c.execute('INSERT INTO visits(id,patient_id,reason,created_at) VALUES(?,?,?,?)', (vid, p['id'], txt(d, 'reason', 500), now()))
             audit(c, p['id'], 'ouverture_visite', s['user_id'])
         broadcast_later(); return self.js({'id': vid}, 201)
+
+    def w_patient_contact(self, s, d):
+        """Le message part du téléphone ou de la messagerie de la clinique ; on trace qui, quand, par quel canal."""
+        if not self.permitted(s, FRONT | BILLING): return
+        channel = str(d.get('channel', '')); template = str(d.get('template', ''))
+        if channel not in ref.CONTACT_CHANNELS[:4]: raise ValueError('Canal inconnu')
+        if template not in ref.MESSAGE_TEMPLATES and template != 'appel': raise ValueError('Modèle de message inconnu')
+        with db() as c:
+            p = c.execute('SELECT id, contact_pref FROM patients WHERE id=?', (str(d.get('patient_id', '')),)).fetchone()
+            if not p: return self.err('Patient introuvable', 404)
+            if p['contact_pref'] == ref.CONTACT_CHANNELS[4]: return self.err("Le patient a refusé d'être contacté", 409)
+            audit(c, p['id'], f'contact_patient:{channel}:{template}', s['user_id'])
+        return self.js({'ok': True}, 201)
 
     def w_visit_close(self, s, d):
         if not self.permitted(s, FRONT): return
@@ -1232,6 +1253,8 @@ def main():
         with db() as c: ok = c.execute('PRAGMA quick_check').fetchone()[0]
         if ok != 'ok':
             raise SystemExit(f'Base endommagée ({ok}). Arrêtez-vous et restaurez la dernière sauvegarde de {BACKUP_DIR} (voir README).')
+    if DEMO and 'essai' not in DB.name.lower():
+        raise SystemExit('Mode essai refusé : il ne fonctionne que sur une base d\'essai (fichier dont le nom contient « essai »).')
     init()
     host = os.getenv('CLINIC_HOST', '127.0.0.1'); cert = os.getenv('CLINIC_TLS_CERT'); key = os.getenv('CLINIC_TLS_KEY'); tls = bool(cert and key)
     if host not in ('127.0.0.1', 'localhost', '::1') and not tls:

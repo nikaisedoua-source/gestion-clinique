@@ -78,6 +78,9 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(nurse.call('POST', '/api/patients', {'first_name': 'A', 'last_name': 'B'}, csrf=False)[0], 403)
         self.assertEqual(nurse.call('POST', '/api/patients', {'first_name': 'A', 'last_name': 'B'}, origin=False)[0], 403)
         self.assertEqual(Client(self.port).call('GET', '/._app.js')[0], 404)
+        # Hors mode essai : pas de liste de comptes, et « demo » ne dispense jamais du mot de passe
+        self.assertEqual(anon.call('GET', '/api/demo')[1], {'demo': False})
+        self.assertEqual(anon.call('POST', '/api/login', {'username': 'infirmier1', 'demo': True})[0], 401)
         self.assertEqual(self.client('caisse1').call('POST', '/api/patients', {'first_name': 'A', 'last_name': 'B'})[0], 403)
 
     def test_fiche_consultation(self):
@@ -294,6 +297,21 @@ class ApiTest(unittest.TestCase):
         self.assertIn('alerte_dose_outrepassee', audit)
         self.assertEqual(nurse.call('POST', '/api/prescriptions', {**rx, 'weight': '9999'})[0], 400)
         self.assertEqual(self.client('caisse1').call('POST', '/api/prescriptions/check', rx)[0], 403)
+
+    def test_contacter_le_patient(self):
+        pid = self.new_patient(phone='00 00 00 00 09', email='essai@example.com', contact_pref='WhatsApp')
+        msg = {'patient_id': pid, 'channel': 'WhatsApp', 'template': 'resultats'}
+        self.assertEqual(self.client('accueil1').call('POST', '/api/patients/contact', msg)[0], 201)
+        self.assertEqual(self.client('caisse1').call('POST', '/api/patients/contact', {**msg, 'channel': 'SMS', 'template': 'paiement'})[0], 201)
+        self.assertEqual(self.client('tech1').call('POST', '/api/patients/contact', msg)[0], 403)
+        self.assertEqual(self.client('accueil1').call('POST', '/api/patients/contact', {**msg, 'channel': 'Pigeon'})[0], 400)
+        audit = [r['action'] for r in self.client('admin1').call('GET', '/api/admin/audit?q=contact')[1]]
+        self.assertIn('contact_patient:WhatsApp:resultats', audit)
+        self.assertEqual(self.client('accueil1').call('POST', '/api/patients', {'first_name': 'A', 'last_name': 'B', 'email': 'pas-une-adresse'})[0], 400)
+        refus = self.new_patient(phone='00 00 00 00 08', contact_pref="Refuse d'être contacté")
+        self.assertEqual(self.client('accueil1').call('POST', '/api/patients/contact', {**msg, 'patient_id': refus})[0], 409)
+        tpl = self.client('accueil1').call('GET', '/api/referentiel')[1]['message_templates']
+        self.assertNotIn('{', tpl['resultats']['text'].replace('{prenom}', '').replace('{clinique}', ''))
 
     def test_tableau_par_gravite(self):
         nurse = self.client('infirmier1')

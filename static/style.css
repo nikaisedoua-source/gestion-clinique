@@ -404,3 +404,15 @@ button.act small { display: block; margin-top: 1px; font-weight: 500; font-size:
 .act-bill .act-ic { color: #b4690e; background: #fdf3e5 }
 .act-more { display: flex; flex-wrap: wrap; gap: 6px }
 @media (prefers-reduced-motion: reduce) { button.act:hover { transform: none } }
+
+/* --- Mode essai : choix du profil sans mot de passe */
+.demo-roles { display: grid; gap: 8px; margin-top: 6px; max-height: 60vh; overflow: auto; padding: 2px }
+.login-card button.demo-role { width: 100%; margin: 0; justify-content: flex-start; gap: 12px; padding: 10px 12px; text-align: left; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 1px 2px rgba(17, 26, 55, .04) }
+.login-card button.demo-role:hover, .login-card button.demo-role:focus-visible { border-color: #c9d2fb; background: var(--blue-ll, #eef2ff) }
+.demo-role b { display: block; font-size: 13.5px }
+.demo-role small { display: block; font-weight: 500; font-size: 11.5px; color: var(--muted) }
+
+/* --- Contacter le patient */
+.channels { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
+.channels button { flex: 1 1 120px; padding: 10px 12px }
+#contactWarn:empty { display: none }

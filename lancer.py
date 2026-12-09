@@ -17,6 +17,13 @@ for stream in (sys.stdout, sys.stderr):  # accents lisibles dans la console Wind
     try: stream.reconfigure(encoding='utf-8')
     except (AttributeError, ValueError): pass
 
+ESSAI = '--essai' in sys.argv
+if ESSAI:  # base séparée, recréée à chaque lancement, jamais la base de la clinique
+    os.environ.update({'CLINIC_DEMO': '1', 'CLINIC_DB': os.path.join(os.getcwd(), 'essai', 'essai.sqlite3'),
+                       'CLINIC_BACKUP_HOURS': '0', 'CLINIC_ERROR_LOG': os.path.join(os.getcwd(), 'essai', 'journal-erreurs.log'),
+                       'CLINIC_BACKUP_DIR': os.path.join(os.getcwd(), 'essai', 'sauvegardes')})
+    os.environ.setdefault('CLINIC_PORT', '8766')
+
 import app  # noqa: E402
 
 
@@ -35,8 +42,13 @@ def first_admin():
 
 
 def main():
-    app.init()
-    if os.getenv('CLINIC_HOST', '127.0.0.1') in ('127.0.0.1', 'localhost', '::1'): first_admin()
+    if ESSAI:
+        import demo
+        print('Mode ESSAI : préparation de patients fictifs (les données repartent de zéro à chaque lancement)…')
+        demo.prepare()
+    else:
+        app.init()
+        if os.getenv('CLINIC_HOST', '127.0.0.1') in ('127.0.0.1', 'localhost', '::1'): first_admin()
     tls = bool(os.getenv('CLINIC_TLS_CERT') and os.getenv('CLINIC_TLS_KEY'))
     url = f"{'https' if tls else 'http'}://127.0.0.1:{app.PORT}/"
     if not os.getenv('CLINIC_NO_BROWSER'):

@@ -14,5 +14,5 @@ if not defined PY (
   pause
   exit /b 1
 )
-%PY% lancer.py
+%PY% lancer.py %*
 if errorlevel 1 pause

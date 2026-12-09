@@ -292,11 +292,31 @@ CONSULTATION_SECTIONS = [
 CONSULTATION_FIELDS = {x['code']: x for s in CONSULTATION_SECTIONS for x in s['fields']}
 
 # Données d'identité tenues au niveau du patient (mises à jour depuis la fiche).
+# Moyen préféré pour joindre le patient (rappels, résultats disponibles, reçu)
+CONTACT_CHANNELS = ('WhatsApp', 'SMS', 'Appel', 'E-mail', 'Refuse d\'être contacté')
+# Messages courts au patient, volontairement sans résultat ni diagnostic : WhatsApp, SMS et
+# e-mail ne sont pas des canaux sûrs pour des données de santé. {prenom}, {date}, {montant}
+# et {clinique} sont remplacés au moment de l'envoi.
+MESSAGE_TEMPLATES = {
+    'resultats': ('Résultats disponibles',
+                  "Bonjour {prenom}, ici {clinique}. Vos résultats d'analyses sont disponibles. Merci de passer à la clinique "
+                  "ou de nous appeler pour les récupérer. Pour votre confidentialité, aucun résultat n'est envoyé par message."),
+    'rappel': ('Rappel de contrôle',
+               "Bonjour {prenom}, ici {clinique}. Nous vous rappelons votre visite de contrôle prévue le {date}. "
+               "En cas d'empêchement, merci de nous prévenir."),
+    'paiement': ('Paiement reçu',
+                 "Bonjour {prenom}, {clinique} confirme la réception de votre paiement de {montant} F CFA. "
+                 "Votre reçu est disponible à la caisse. Merci de votre confiance."),
+    'libre': ('Message libre', "Bonjour {prenom}, ici {clinique}. "),
+}
+
 PATIENT_FIELDS = {
     'sex': ('choice', ('F', 'M')),
     'birth_date': ('date', ()),
     'phone': ('text', ()),
     'phone2': ('text', ()),
+    'email': ('text', ()),
+    'contact_pref': ('choice', CONTACT_CHANNELS),
     'profession': ('text', ()),
     'nationality': ('text', ()),
     'residence': ('text', ()),
@@ -352,6 +372,8 @@ def clean_patient(data):
         if not spec:
             raise ValueError(f'Champ patient inconnu : {code}')
         out[code] = clean_field(spec[0], spec[1], value, code)
+        if code == 'email' and out[code] and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', out[code]):
+            raise ValueError('Adresse e-mail invalide')
     return out
 
 
