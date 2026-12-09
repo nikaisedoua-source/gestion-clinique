@@ -1,12 +1,32 @@
 # Gestion clinique — prototype local
 
-Prototype Web en français pour explorer un dossier patient partagé. Il comprend une recherche, des visites, des entrées par service, des comptes nominatifs et une actualisation par WebSocket. Il n’est pas prêt pour des dossiers médicaux réels.
+Prototype Web en français de dossier patient partagé pour le **Centre Médical N’Dotré** (Côte d’Ivoire). Il couvre l’accueil, le tableau du jour, la fiche de consultation infirmier, les allergies et l’ordonnance, le laboratoire (saisie, validation, valeurs critiques, antériorités), la caisse (factures, prise en charge CMU, paiements Mobile Money, reçus) et l’administration (comptes, tarifs, sauvegardes, journal d’audit). Il n’est pas prêt pour des dossiers médicaux réels.
 
-Le code se trouve dans ce dépôt sur le disque de la clinique. Le dépôt GitHub associé est privé. La base SQLite et les secrets sont exclus de Git; les données restent sur cet ordinateur.
+L’ergonomie s’inspire des pratiques des grands dossiers patients hospitaliers : bandeau d’allergies toujours visible, alerte bloquante allergie/médicament avec motif tracé, valeurs critiques à prendre en compte nominativement, double contrôle au laboratoire, corrections par rectification motivée sans effacer l’original, tableau des patients présents et journal d’audit consultable.
+
+## Parcours
+
+1. **Accueil** : recherche par numéro de dossier, nom, prénom ou téléphone. À la création, les dossiers au nom et à la date de naissance proches sont proposés pour éviter les doublons; la création reste possible après confirmation. Les données administratives restent modifiables.
+2. **Tableau « Aujourd’hui »** : patients présents dans l’ordre d’arrivée, étape (attente, au laboratoire, résultats disponibles…), alertes (constantes anormales, valeurs critiques, allergies) et montant restant à encaisser.
+3. **Infirmier ou médecin** : fiche de consultation (données administratives, antécédents, constantes, examens complémentaires, diagnostic, conduite à tenir). L’IMC, la tranche d’âge et les alertes sur les constantes sont calculés pendant la saisie. Les allergies du patient sont rappelées en tête de fiche.
+4. **Allergies** : saisie par substance ou classe (pénicillines, sulfamides…), réaction et gravité, ou mention « Aucune allergie connue ». Le bandeau du dossier distingue allergies connues, aucune allergie et non renseignées.
+5. **Ordonnance** : lignes de médicaments avec posologie et durée proposées. Si un médicament appartient à une classe à laquelle le patient est allergique, l’enregistrement est bloqué; il n’est possible qu’avec un motif, inscrit au journal d’audit. L’ordonnance s’imprime au format A5.
+6. **Demande d’analyses** : NFS, biochimie, GE/CRP/Widal, bilan prénatal, en *Routine* ou *Urgent* (les urgences passent en tête de la liste du laboratoire).
+7. **Technicien de laboratoire** : saisit les résultats. Les valeurs hors normes (↑ ↓) et critiques (‼) sont signalées pendant la saisie, avec le résultat antérieur du patient (antériorité) à côté.
+8. **Biologiste** : valide. La validation doit être faite par une autre personne que la saisie. Un résultat validé ne se modifie plus : il se *rectifie* avec un motif, l’ancienne version restant dans l’historique et sur la fiche. Une demande non validée peut être annulée avec un motif.
+9. **Valeur critique** : un résultat validé comportant une valeur critique apparaît en rouge dans le dossier et sur le tableau du jour jusqu’à ce qu’un infirmier ou médecin indique l’avoir prise en compte (nom, heure et action notés).
+10. **Caisse** : liste des actes non facturés (consultations, analyses) et des factures non soldées. La facture reprend les tarifs, les actes ajoutés, le taux de prise en charge (CMU 70 % par défaut) et la part patient. Paiements partiels en espèces, Orange Money, MTN MoMo, Moov Money, Wave, carte ou chèque, avec référence de transaction et monnaie à rendre. Le reçu porte le montant en lettres. Une facture s’annule avec un motif, jamais ne s’efface. Le journal de caisse du jour totalise par mode de paiement.
+11. **Administration** : création, modification, réinitialisation du mot de passe et désactivation des comptes; coordonnées de la clinique imprimées en pied de page; tarifs; sauvegardes; journal d’audit filtrable.
+
+Documents imprimables : fiche de résultats (`/print/lab/<id>`, mention *PROVISOIRE* avant validation), fiche de consultation, ordonnance A5 et reçu de caisse.
+
+Le catalogue des analyses, les unités, les normes, les seuils critiques, les champs de la fiche de consultation, la liste de médicaments, les classes d’allergie, les tarifs par défaut et les modes de paiement sont dans `referentiel.py`. Les normes reprennent les modèles Word du laboratoire. **À faire confirmer par la clinique** : les normes et seuils critiques (remarques « À CONFIRMER »), les tarifs (indicatifs, modifiables dans *Administration*), le taux de prise en charge CMU et les coordonnées de la clinique.
+
+Le code se trouve dans ce dépôt sur le disque de la clinique. Le dépôt GitHub associé est privé. La base SQLite, les sauvegardes et les secrets sont exclus de Git; les données restent sur cet ordinateur.
 
 ## Lancer sur cet ordinateur
 
-Depuis le dossier du projet, exécuter :
+Python 3.10 ou plus récent suffit (aucun paquet à installer). Récupérer le code puis, depuis le dossier du projet, exécuter :
 
 ```sh
 python3 app.py
@@ -20,7 +40,28 @@ Créer un compte nominatif dans un autre terminal avant la première connexion :
 python3 app.py --create-user NOM admin
 ```
 
-Le terminal demande deux fois un mot de passe d’au moins 16 caractères. Conserver le mot de passe dans un gestionnaire sécurisé. Les rôles disponibles sont `admin`, `reception`, `cashier`, `clinician`, `lab_technician` et `lab_verifier`. Les comptes supplémentaires se créent avec la même commande et le rôle approprié. Il n’existe pas encore d’écran d’administration des comptes.
+Le terminal demande le nom affiché sur les documents puis deux fois un mot de passe d’au moins 16 caractères. Conserver le mot de passe dans un gestionnaire sécurisé. Les rôles disponibles sont `admin`, `reception` (accueil), `nurse` (infirmier), `cashier` (caisse), `clinician` (médecin), `lab_technician` (technicien de laboratoire) et `lab_verifier` (biologiste). Les autres comptes se créent ensuite dans l’onglet *Administration*. Un administrateur ne peut ni changer son propre rôle ni désactiver son propre compte; désactiver un compte ou changer son mot de passe ferme ses sessions ouvertes.
+
+## Sauvegardes et restauration
+
+Pendant que le serveur tourne, une copie cohérente de la base est faite toutes les 6 heures, vérifiée (`PRAGMA integrity_check`) et protégée en lecture (droits 600). Les 60 dernières copies sont gardées. Une sauvegarde immédiate se lance depuis *Administration* ou avec :
+
+```sh
+python3 app.py --backup
+```
+
+Restauration : arrêter le serveur, supprimer les fichiers `clinic-demo.sqlite3-wal` et `clinic-demo.sqlite3-shm` s’ils existent, copier le fichier de sauvegarde choisi (`sauvegardes/clinique-AAAAMMJJ-HHMMSS.sqlite3`) à la place de la base, puis relancer. Tester cette restauration sur un autre ordinateur avant tout usage réel. Les copies sur le même disque ne protègent pas contre le vol, la panne ou un rançongiciel : copier régulièrement le dossier `sauvegardes/` sur un disque externe chiffré conservé hors de la clinique.
+
+Variables utiles : `CLINIC_DB` (fichier de base), `CLINIC_PORT`, `CLINIC_HOST`, `CLINIC_TLS_CERT`, `CLINIC_TLS_KEY`, `CLINIC_BACKUP_DIR` (dossier des sauvegardes, par défaut `sauvegardes/`), `CLINIC_BACKUP_HOURS` (intervalle, `0` pour désactiver), `CLINIC_BACKUP_KEEP` (nombre de copies gardées), `CLINIC_IDLE_MINUTES` (fermeture d’une session inactive côté serveur, 30 par défaut) et `CLINIC_ERROR_LOG` (journal des erreurs).
+
+## Robustesse
+
+- **Base de données** : SQLite en mode WAL (lectures pendant les écritures), transactions immédiates pour les opérations sensibles, contrôle d’intégrité au démarrage (le serveur refuse de démarrer sur une base endommagée et indique de restaurer une sauvegarde).
+- **Erreurs** : une erreur inattendue renvoie un message avec une référence courte et sa trace est écrite dans `journal-erreurs.log` (droits 600), sans le contenu des formulaires. Une base momentanément occupée renvoie « réessayez » au lieu d’échouer.
+- **Saisies concurrentes** : si deux postes modifient la même demande d’analyses, le second est prévenu et doit recharger au lieu d’écraser le premier. Une facture ou un paiement ne peut pas partir deux fois par double clic.
+- **Réseau** : reconnexion automatique du temps réel (avec rattrapage des changements manqués), détection des postes débranchés, nouvel essai des lectures en cas de coupure brève, avertissement quand le réseau tombe.
+- **Postes partagés** : verrouillage automatique après 15 minutes sans activité (30 si une saisie est en cours) et confirmation avant d’abandonner un formulaire commencé.
+- **Sécurité HTTP** : CSP stricte, protection contre l’intégration en cadre, HSTS sous TLS, délai maximal par connexion, arrêt propre du service (SIGTERM).
 
 ## Accès depuis d’autres postes
 
@@ -39,21 +80,31 @@ Les postes utilisent alors `https://NOM-DU-SERVEUR:8765`. Ne pas contourner un a
 
 ## Tests de base
 
-Vérifier la syntaxe avec `python3 -m py_compile app.py` et, si Node.js est installé, `node --check static/app.js`. Les essais d’intégration doivent utiliser une base temporaire et des comptes et dossiers synthétiques. Ne pas tester sur une base contenant des patients.
+Lancer les essais d’intégration (base temporaire, comptes et patients fictifs créés puis effacés) :
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+Vérifier aussi la syntaxe avec `python3 -m py_compile app.py referentiel.py impression.py sauvegarde.py` et, si Node.js est installé, `node --check static/app.js`. Ne jamais tester sur une base contenant des patients. Les variables `CLINIC_DB` et `CLINIC_PORT` permettent de lancer le serveur sur une autre base ou un autre port.
 
 ## Limites avant tout usage clinique
 
-La version actuelle utilise un fichier SQLite local et n’a pas de sauvegarde chiffrée ni de restauration testée. Le chiffrement au repos dépend du chiffrement du disque, par exemple FileVault sur ce Mac. La gestion des comptes, la révocation centralisée, l’authentification multifacteur, les procédures d’incident et la surveillance ne sont pas achevées.
+La version actuelle utilise un fichier SQLite local. Les sauvegardes sont automatiques et vérifiées, mais ni chiffrées par l’application ni copiées hors site : le chiffrement au repos dépend du chiffrement du disque (FileVault sur ce Mac) et la copie externe reste à organiser. L’authentification multifacteur, la révocation centralisée, les procédures d’incident et la surveillance ne sont pas faites.
 
-Les parcours métier de caisse, prescriptions et laboratoire ne sont que des entrées génériques. La validation indépendante des résultats, les corrections par addendum et les paiements traçables ne sont pas encore implémentés. Les autorisations ont besoin d’une revue clinique et de sécurité. La conformité locale n’a pas été évaluée, car le pays de la clinique n’est pas encore indiqué.
+Le contrôle allergie/médicament repose sur une liste courte de classes et de médicaments courants; il ne remplace ni une base médicamenteuse validée ni le jugement du prescripteur, et ne vérifie pas les interactions ni les doses. Les fiches de consultation ne sont pas modifiables après enregistrement (une nouvelle fiche s’ajoute). Le journal d’audit n’est pas immuable. Les autorisations ont besoin d’une revue clinique et de sécurité. La conformité au droit ivoirien (protection des données de santé) n’a pas été évaluée.
 
-Utiliser uniquement les deux dossiers de démonstration fictifs et des tests synthétiques. Ne saisir, importer ou partager aucun renseignement de patient. Avant un pilote réel, faire examiner le logiciel par un professionnel de la sécurité et de la santé numérique, préciser le pays d’exercice et tester les sauvegardes et la restauration.
+Utiliser uniquement des dossiers fictifs et des tests synthétiques. Ne saisir, importer ou partager aucun renseignement de patient. Avant un pilote réel, faire examiner le logiciel par un professionnel de la sécurité et de la santé numérique et tester les sauvegardes et la restauration.
 
 ## Fichiers du projet
 
 - `app.py` : serveur Python, API, SQLite, authentification, permissions et WebSocket.
-- `static/` : interface Web.
-- `clinic-demo.sqlite3` : base locale créée au démarrage; elle ne doit jamais être commitée.
+- `referentiel.py` : identité de la clinique, catalogue des analyses (unités, normes, seuils critiques), champs de la fiche de consultation, médicaments, allergies, tarifs et modes de paiement.
+- `impression.py` : fiches de résultats et de consultation, ordonnance et reçu imprimables.
+- `sauvegarde.py` : sauvegardes vérifiées et rotation.
+- `static/` : interface Web, logo de la clinique et feuille de style d’impression.
+- `tests/` : essais d’intégration sur base temporaire.
+- `clinic-demo.sqlite3` et `sauvegardes/` : base locale créée au démarrage et ses copies; elles ne doivent jamais être commitées.
 - `schema.sql` : ébauche de schéma PostgreSQL pour une évolution future; elle n’est pas utilisée par l’application actuelle.
 - `ARCHITECTURE.md` : état actuel et pistes de conception.
 

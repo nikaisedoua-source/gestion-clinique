@@ -1,1 +1,179 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dossier Clinique</title><link rel="stylesheet" href="/style.css"></head><body><header><div class="brand"><b>＋</b><span><strong>Clinique</strong><small>Dossier patient partagé</small></span></div><span class="local">● LOCAL · AUTHENTIFICATION</span><button id="newPatient">＋ Nouveau patient</button></header><aside class="warning"><b>Pré-version sécurisée — données fictives uniquement.</b> Les comptes et permissions sont en place, mais cette application n’est pas encore validée pour des soins réels. L’accès aux autres postes exige HTTPS/TLS.</aside><main><section class="intro"><small>ESPACE CLINIQUE</small><h1>Gestion des dossiers</h1><p>Recherchez un patient ou ouvrez un nouveau dossier. Les informations s’ajoutent à son historique.</p></section><section class="stats"><article><small>Patients enregistrés</small><b id="patientsCount">—</b></article><article><small>Visites ouvertes</small><b id="visitsCount">—</b></article><article><small>Entrées aujourd’hui</small><b id="recordsCount">—</b></article></section><div class="grid"><section class="card"><h2>Retrouver un patient</h2><p>Par numéro de dossier, prénom ou nom</p><input id="search" placeholder="Ex. 000001AD ou Amina"><div id="results"></div><div id="patient"></div></section><section class="card"><h2>Ajouter au dossier</h2><p>Une entrée est ajoutée à la visite ouverte</p><label>Service</label><select id="dept"><option>Accueil</option><option>Caisse</option><option>Médecin</option><option>Laboratoire</option></select><label>Type</label><select id="kind"><option>Note</option><option>Prescription</option><option>Analyse demandée</option><option>Résultat de laboratoire</option><option>Facture</option><option>Paiement</option></select><label>Titre</label><input id="title" placeholder="Ex. Consultation, glycémie…"><label>Détails</label><textarea id="body" rows="4" placeholder="Détails fictifs…"></textarea><button id="save" disabled>Ajouter au dossier</button><small id="active">Sélectionnez un patient pour commencer.</small></section></div><footer>Base et code conservés localement. Avant tout usage médical : audit de sécurité, conformité locale, HTTPS, sauvegardes chiffrées et tests de restauration.</footer></main><dialog id="dialog"><form id="form"><button type="button" id="close" class="close">×</button><small>NOUVEAU DOSSIER</small><h2>Enregistrer un patient</h2><label>Prénom *</label><input name="first_name" required><label>Deuxième prénom</label><input name="middle_name"><label>Nom *</label><input name="last_name" required><label>Date de naissance</label><input name="birth_date" type="date"><label>Téléphone</label><input name="phone"><div class="actions"><button type="button" id="cancel">Annuler</button><button>Créer le dossier</button></div></form></dialog><script src="/app.js"></script></body></html>
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Centre Médical N'Dotré — Dossier patient</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="/logo.jpg" alt="Centre Médical N'Dotré"><span><strong>Dossier patient partagé</strong><small>Centre Médical N'Dotré</small></span></div>
+  <nav id="nav">
+    <button class="tab" data-view="board" data-roles="board" hidden>Aujourd'hui <span id="boardBadge" class="badge" hidden></span></button>
+    <button class="tab" data-view="dossiers">Dossiers</button>
+    <button class="tab" data-view="labo" data-roles="lab" hidden>Laboratoire <span id="labBadge" class="badge" hidden></span></button>
+    <button class="tab" data-view="caisse" data-roles="billing" hidden>Caisse <span id="cashBadge" class="badge" hidden></span></button>
+    <button class="tab" data-view="admin" data-roles="admin" hidden>Administration</button>
+  </nav>
+  <span class="local" id="live">Local</span>
+  <span id="identity"></span>
+  <button id="newPatient" class="primary" hidden>＋ Nouveau patient</button>
+  <button id="logout" class="ghost" hidden>Déconnexion</button>
+</header>
+<aside class="warning"><b>Pré-version — données fictives uniquement.</b> Cette application n'est pas encore validée pour des soins réels. L'accès depuis d'autres postes exige HTTPS/TLS.</aside>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<main>
+  <!-- Tableau du jour -->
+  <section id="view-board" hidden>
+    <section class="stats five">
+      <article><small>En attente</small><b id="bWait">—</b></article>
+      <article><small>Au laboratoire</small><b id="bLab">—</b></article>
+      <article><small>Résultats disponibles</small><b id="bReady">—</b></article>
+      <article><small>À encaisser</small><b id="bCash">—</b></article>
+      <article class="alert"><small>Valeurs critiques à prendre en compte</small><b id="bCrit">—</b></article>
+    </section>
+    <section class="card">
+      <h2>Patients présents aujourd'hui</h2>
+      <p>Visites ouvertes, dans l'ordre d'arrivée. Cliquez sur une ligne pour ouvrir le dossier.</p>
+      <div class="table-wrap"><table class="board"><thead><tr><th>N°</th><th>Patient</th><th>Arrivée</th><th>Étape</th><th>Alertes</th><th>Caisse</th></tr></thead>
+      <tbody id="boardRows"></tbody></table></div>
+    </section>
+  </section>
+
+  <!-- Dossiers -->
+  <section id="view-dossiers" hidden>
+    <section class="stats">
+      <article><small>Patients enregistrés</small><b id="patientsCount">—</b></article>
+      <article><small>Visites ouvertes</small><b id="visitsCount">—</b></article>
+      <article><small>Entrées aujourd'hui</small><b id="recordsCount">—</b></article>
+      <article><small>Analyses en attente</small><b id="labCount">—</b></article>
+    </section>
+    <div class="grid">
+      <section class="card">
+        <h2>Retrouver un patient</h2>
+        <p>Par numéro de dossier, nom, prénom ou téléphone</p>
+        <input id="search" placeholder="Ex. 000003AE, Koné ou 07…" autocomplete="off">
+        <div id="results"></div>
+      </section>
+      <section class="card" id="patient"><div class="empty">Sélectionnez un patient pour afficher son dossier.</div></section>
+    </div>
+  </section>
+
+  <!-- Laboratoire -->
+  <section id="view-labo" hidden>
+    <div class="grid lab-grid">
+      <section class="card">
+        <h2>Liste de travail du laboratoire</h2>
+        <div class="chips" id="labFilter">
+          <button class="chip on" data-status="Demandée">À saisir</button>
+          <button class="chip" data-status="Saisie">À valider</button>
+          <button class="chip" data-status="Validée">Validées</button>
+          <button class="chip" data-status="Annulée">Annulées</button>
+          <button class="chip" data-status="">Toutes</button>
+        </div>
+        <div id="worklist"></div>
+      </section>
+      <section class="card" id="labEditor"><div class="empty">Choisissez une demande dans la liste.</div></section>
+    </div>
+  </section>
+
+  <!-- Caisse -->
+  <section id="view-caisse" hidden>
+    <section class="card journal" id="journal"></section>
+    <div class="grid">
+      <section class="card">
+        <h2>À encaisser</h2>
+        <p>Actes non facturés et factures non soldées</p>
+        <div id="cashQueue"></div>
+      </section>
+      <section class="card" id="billing"><div class="empty">Choisissez un patient dans la liste, ou ouvrez un dossier et cliquez sur « Facturer ».</div></section>
+    </div>
+  </section>
+
+  <!-- Administration -->
+  <section id="view-admin" hidden>
+    <div class="admin-grid">
+      <section class="card span2"><h2>Comptes du personnel</h2><p>Chaque personne a son propre compte. Désactivez un compte dès qu'une personne quitte la clinique.</p><div id="users"></div></section>
+      <section class="card"><h2>Coordonnées de la clinique</h2><p>Imprimées en pied de page des fiches, ordonnances et reçus.</p><form id="clinicForm"></form></section>
+      <section class="card"><h2>Sauvegardes</h2><div id="backups"></div></section>
+      <section class="card span2"><h2>Tarifs</h2><div id="tarifs"></div></section>
+      <section class="card span2"><h2>Journal d'audit</h2><p>Qui a consulté ou modifié quoi, et quand.</p><input id="auditSearch" placeholder="Filtrer par compte, dossier, nom ou action" autocomplete="off"><div id="audit"></div></section>
+    </div>
+  </section>
+  <footer class="foot">Base et code conservés localement. Avant tout usage médical : audit de sécurité, conformité ivoirienne, HTTPS, sauvegardes chiffrées hors site et tests de restauration.</footer>
+</main>
+
+<!-- Dialogues -->
+<dialog id="patientDialog"><form id="patientForm" method="dialog">
+  <button type="button" class="close" data-close>×</button>
+  <small class="eyebrow" id="patientEyebrow">NOUVEAU DOSSIER</small><h2 id="patientTitle">Enregistrer un patient</h2>
+  <div class="two" id="patientFields"></div>
+  <div id="dupBox" class="dup" hidden></div>
+  <div class="actions"><button type="button" class="ghost" data-close>Annuler</button><button id="patientSubmit">Créer le dossier</button></div>
+</form></dialog>
+
+<dialog id="consultDialog" class="wide"><form id="consultForm" method="dialog">
+  <button type="button" class="close" data-close>×</button>
+  <small class="eyebrow">REGISTRE DE CONSULTATION</small><h2>Fiche de consultation</h2>
+  <div id="consultAllergies"></div>
+  <div id="consultFields"></div>
+  <div class="actions"><span class="hint" id="liveAlerts"></span><button type="button" class="ghost" data-close>Annuler</button><button>Enregistrer la fiche</button></div>
+</form></dialog>
+
+<dialog id="labDialog"><form id="labForm" method="dialog">
+  <button type="button" class="close" data-close>×</button>
+  <small class="eyebrow">LABORATOIRE</small><h2>Demander des analyses</h2>
+  <div id="labPanels" class="checks"></div>
+  <div class="seg"><label><input type="radio" name="priority" value="Routine" checked> Routine</label><label class="urgent"><input type="radio" name="priority" value="Urgent"> Urgent</label></div>
+  <label>Prescripteur<input name="prescriber" placeholder="Ex. IDE Paul, Maternité…"></label>
+  <label>Renseignements cliniques<textarea name="clinical_info" rows="3" placeholder="Ex. fièvre + céphalées…"></textarea></label>
+  <div class="actions"><button type="button" class="ghost" data-close>Annuler</button><button>Envoyer au laboratoire</button></div>
+</form></dialog>
+
+<dialog id="rxDialog" class="wide"><form id="rxForm" method="dialog">
+  <button type="button" class="close" data-close>×</button>
+  <small class="eyebrow">PRESCRIPTION</small><h2>Ordonnance</h2>
+  <div id="rxAllergies"></div>
+  <table class="rx-lines"><thead><tr><th>Médicament</th><th>Posologie</th><th>Durée</th><th>Qté</th><th></th></tr></thead><tbody id="rxLines"></tbody></table>
+  <button type="button" class="ghost small" id="rxAdd">＋ Ajouter un médicament</button>
+  <datalist id="drugList"></datalist>
+  <div class="two"><label>Prescripteur<input name="prescriber"></label><label>Conseils / remarques<input name="notes" placeholder="Ex. boire beaucoup d'eau, revenir si fièvre persiste"></label></div>
+  <div id="rxConflict" class="conflict" hidden></div>
+  <div class="actions"><button type="button" class="ghost" data-close>Annuler</button><button>Enregistrer et imprimer</button></div>
+</form></dialog>
+
+<dialog id="allergyDialog"><form id="allergyForm" method="dialog">
+  <button type="button" class="close" data-close>×</button>
+  <small class="eyebrow">SÉCURITÉ DU PATIENT</small><h2>Allergies</h2>
+  <div id="allergyList"></div>
+  <fieldset><legend>Ajouter une allergie</legend>
+    <label>Substance ou classe<input name="substance" list="allergyClasses" placeholder="Ex. Pénicillines, arachide…"></label>
+    <datalist id="allergyClasses"></datalist>
+    <div class="two"><label>Réaction<input name="reaction" placeholder="Ex. urticaire, œdème…"></label>
+    <label>Gravité<select name="severity" id="allergySeverity"></select></label></div>
+  </fieldset>
+  <div class="actions"><button type="button" class="ghost" id="nkaBtn">Aucune allergie connue</button><button type="button" class="ghost" data-close>Fermer</button><button>Ajouter</button></div>
+</form></dialog>
+
+<dialog id="noteDialog"><form id="noteForm" method="dialog">
+  <button type="button" class="close" data-close>×</button>
+  <small class="eyebrow">NOTE</small><h2>Ajouter une note au dossier</h2>
+  <label>Service<select name="department" id="noteDept"></select></label>
+  <label>Type<select name="kind"><option>Note</option><option>Soins</option><option>Information</option></select></label>
+  <label>Titre<input name="title" required></label>
+  <label>Détails<textarea name="body" rows="4"></textarea></label>
+  <div class="actions"><button type="button" class="ghost" data-close>Annuler</button><button>Ajouter</button></div>
+</form></dialog>
+
+<dialog id="askDialog"><form id="askForm" method="dialog">
+  <button type="button" class="close" data-close>×</button>
+  <h2 id="askTitle"></h2><p class="hint" id="askText"></p>
+  <label id="askLabel"><span></span><textarea name="value" rows="3"></textarea><input name="value2" hidden></label>
+  <div class="actions"><button type="button" class="ghost" data-close>Annuler</button><button id="askOk">Confirmer</button></div>
+</form></dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>

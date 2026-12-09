@@ -1,0 +1,74 @@
+/* Fiche de résultats du laboratoire — format A4, reprend les modèles Word du Centre Médical N'Dotré */
+* { box-sizing: border-box }
+body { margin: 0; background: #e9edf3; color: #111; font: 12px/1.4 "Segoe UI", Arial, sans-serif }
+.toolbar { position: sticky; top: 0; display: flex; gap: 14px; align-items: center; padding: 10px 20px; background: #10249b; color: #fff; z-index: 2 }
+.toolbar button { background: #fff; color: #10249b; border: 0; border-radius: 6px; padding: 8px 16px; font-weight: 700; cursor: pointer }
+.page { width: 210mm; min-height: 297mm; margin: 16px auto; padding: 12mm 14mm 10mm; background: #fff; display: flex; flex-direction: column; box-shadow: 0 4px 20px #0002 }
+.page header { display: flex; align-items: center; gap: 14px; border-bottom: 3px solid #1b33c4; padding-bottom: 8px }
+.page header img { height: 70px }
+.page header img.micro { height: 64px; margin-left: auto }
+.page header h1 { margin: 0; font-size: 19px; color: #1b33c4; letter-spacing: .04em }
+.page header p { margin: 2px 0 0; color: #e3262b; font-weight: 700; font-size: 13px }
+.provisoire { margin: 8px 0 0; padding: 5px; border: 2px dashed #e3262b; color: #e3262b; text-align: center; font-weight: 700; letter-spacing: .06em }
+.ident { width: 100%; margin: 10px 0 6px; border: 1px solid #9aa6d8; border-radius: 4px; border-collapse: collapse }
+.ident td { padding: 4px 8px; vertical-align: top }
+.page h2 { margin: 12px 0 6px; text-align: center; font-size: 15px; letter-spacing: .12em; color: #fff; background: #1b33c4; padding: 4px }
+.res { width: 100%; border-collapse: collapse }
+.res th { background: #dfe5fb; text-align: left; padding: 5px 7px; border: 1px solid #9aa6d8 }
+.res td { padding: 4px 7px; border: 1px solid #c8cfe9 }
+.res td.val { font-weight: 700; text-align: center; width: 18% }
+.res tr.sub th { background: #f1f3fb; color: #1b33c4; font-style: italic }
+.res tr.abn td.val { color: #c1121f }
+.res tr.note td { font-size: 10.5px; color: #333; font-style: italic }
+.res td.empty { text-align: center; color: #777 }
+.instr { font-size: 10px; font-style: italic; color: #444; margin: 6px 0 }
+.sign { margin: 18px 10mm 0 auto; text-align: center; font-weight: 700; min-width: 55mm; min-height: 28mm }
+.sign small { display: block; font-weight: 400; font-size: 10px; margin-top: 4px }
+.page footer { margin-top: auto; border-top: 2px solid #e3262b; padding-top: 5px; text-align: center; font-size: 10px; color: #333 }
+.res td.prev { font-size: 10.5px; color: #555; width: 15% }
+.res td.prev small { color: #888 }
+.res tr.abn td.val { color: #c1121f }
+.res tr.crit td { background: #fde8e8 }
+.res tr.crit td.val { color: #a00; text-decoration: underline }
+.res.small td { padding: 3px 6px; font-size: 11px }
+.res td.num, .res th.num { text-align: right; white-space: nowrap }
+.res tfoot td { font-weight: 700; background: #f4f6fd }
+.amend { margin: 6px 0 0; padding: 4px 8px; border-left: 3px solid #a56b17; background: #fff7e8; font-size: 10.5px }
+.urg { color: #c1121f }
+.page h3 { margin: 12px 0 4px; font-size: 12px; color: #1b33c4; text-transform: uppercase; letter-spacing: .08em; border-bottom: 1px solid #c8cfe9 }
+.kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 14px; margin: 4px 0 }
+.kv div { font-size: 11px; padding: 2px 0; border-bottom: 1px dotted #ccd }
+.kv span { display: block; color: #666; font-size: 9.5px }
+.alerts { margin: 8px 0 0; display: flex; gap: 6px; flex-wrap: wrap }
+.tag { padding: 2px 8px; border-radius: 10px; font-size: 10.5px; font-weight: 700; border: 1px solid }
+.tag.high { color: #a00; border-color: #e3262b; background: #fdecec }
+.tag.warn { color: #7a4f0c; border-color: #d9a441; background: #fff6e2 }
+.tag.info { color: #10249b; border-color: #9aa6d8; background: #eef1fd }
+/* Ordonnance et reçu : demi-feuille A5 */
+@page a5 { size: A5; margin: 0 }
+.page.a5 { page: a5; width: 148mm; min-height: 210mm; padding: 9mm 10mm 8mm; font-size: 11.5px }
+.page.a5 header img { height: 52px }
+.page.a5 header img.micro { height: 46px }
+.page.a5 header h1 { font-size: 15px }
+.page.a5 header p { font-size: 11px }
+.rx-date { text-align: right; margin: 8px 0 4px }
+.rx-patient { margin: 4px 0 10px; padding: 6px 8px; border: 1px solid #9aa6d8; border-radius: 4px }
+.rx-patient .allergy { color: #a00; font-weight: 700 }
+ol.rx { margin: 6px 0; padding-left: 20px }
+ol.rx li { margin: 0 0 9px; font-size: 12.5px }
+ol.rx li b { font-size: 13px }
+ol.rx li span { display: block; padding-left: 4px }
+.rx-notes { margin: 10px 0; font-style: italic }
+.stamp { position: absolute; left: 16mm; bottom: 44mm; transform: rotate(-14deg); border: 3px solid #157a4a; color: #157a4a; font-size: 22px; font-weight: 800; padding: 2px 14px; letter-spacing: .12em; border-radius: 6px; opacity: .85 }
+.stamp.void { border-color: #c1121f; color: #c1121f }
+.page { position: relative }
+.lettres { margin: 8px 0; font-style: italic }
+.due { color: #c1121f; font-weight: 700 }
+@page { size: A4; margin: 0 }
+@media print {
+  body { background: #fff }
+  .toolbar { display: none }
+  .page { margin: 0; box-shadow: none; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact }
+  .page:last-child { page-break-after: auto }
+  .res tr.crit td, .tag, .stamp { -webkit-print-color-adjust: exact; print-color-adjust: exact }
+}
