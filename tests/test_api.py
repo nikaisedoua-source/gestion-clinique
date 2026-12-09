@@ -362,7 +362,8 @@ class ApiTest(unittest.TestCase):
         files = admin.call('GET', '/api/admin/backups')[1]['files']
         self.assertEqual(files[0]['name'], b['name'])
         self.assertEqual(app.sauvegarde.verify(app.BACKUP_DIR / b['name']), 'ok')
-        self.assertEqual(oct((app.BACKUP_DIR / b['name']).stat().st_mode & 0o777), '0o600')
+        if os.name != 'nt':  # Windows protège par ACL, pas par bits POSIX
+            self.assertEqual(oct((app.BACKUP_DIR / b['name']).stat().st_mode & 0o777), '0o600')
 
     def test_robustesse(self):
         # Santé et méthodes non prévues
