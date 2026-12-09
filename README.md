@@ -1,23 +1,60 @@
-# Gestion clinique — démonstration locale
+# Gestion clinique — prototype local
 
-Prototype de dossier patient central avec recherche, visites, entrées par service et actualisation WebSocket. Le code reste sur ce disque; aucune synchronisation Manus n’est configurée.
+Prototype Web en français pour explorer un dossier patient partagé. Il comprend une recherche, des visites, des entrées par service, des comptes nominatifs et une actualisation par WebSocket. Il n’est pas prêt pour des dossiers médicaux réels.
 
-## Démarrer sur cette machine
+Le code se trouve dans ce dépôt sur le disque de la clinique. Le dépôt GitHub associé est privé. La base SQLite et les secrets sont exclus de Git; les données restent sur cet ordinateur.
 
-Depuis ce dossier : `python3 app.py`, puis ouvrir `http://127.0.0.1:8765`. Le serveur utilise Python et SQLite intégrés, sans paquet externe.
+## Lancer sur cet ordinateur
 
-## Démonstration sur plusieurs postes du même réseau
+Depuis le dossier du projet, exécuter :
 
-Arrêter le serveur, puis le relancer avec `CLINIC_HOST=0.0.0.0 python3 app.py`. Trouver l’adresse IP locale de cet ordinateur et ouvrir `http://ADRESSE-IP:8765` sur les autres postes. Le navigateur se connecte au WebSocket `/ws`; les créations de patients, visites et entrées sont diffusées automatiquement, puis les dossiers affichés se rechargent.
+```sh
+python3 app.py
+```
 
-**Sécurité : cette démo n’a ni connexion utilisateur ni contrôle d’accès et son trafic n’est pas chiffré.** N’activez pas l’accès réseau avec des données réelles. Utilisez seulement les fiches fictives. Avant tout pilote, ajouter HTTPS/WSS, authentification, autorisations côté serveur, gestion des sessions, audit protégé, sauvegardes et contrôles réseau adaptés.
+Ouvrir ensuite `http://127.0.0.1:8765`. L’application écoute uniquement sur l’ordinateur par défaut. Elle utilise la bibliothèque standard de Python et ne nécessite pas d’installation de paquet.
 
-## Fichiers
+Créer un compte nominatif dans un autre terminal avant la première connexion :
 
-- `app.py` : serveur HTTP, API, SQLite et WebSocket.
-- `static/` : interface Web et reconnexion temps réel.
-- `clinic-demo.sqlite3` : base locale générée au démarrage, contenant des dossiers fictifs.
-- `schema.sql` : première ébauche du modèle relationnel PostgreSQL visé à terme.
-- `ARCHITECTURE.md` : rôles, flux et exigences de sécurité.
+```sh
+python3 app.py --create-user NOM admin
+```
 
-La démo est une base fonctionnelle, pas un logiciel médical prêt à traiter de vrais dossiers. Les développeurs peuvent modifier localement le code avec l’éditeur de leur choix, y compris Claude Code. Ne partagez pas de base réelle, export de patient ou secret dans un dépôt partagé ou un outil externe.
+Le terminal demande deux fois un mot de passe d’au moins 16 caractères. Conserver le mot de passe dans un gestionnaire sécurisé. Les rôles disponibles sont `admin`, `reception`, `cashier`, `clinician`, `lab_technician` et `lab_verifier`. Les comptes supplémentaires se créent avec la même commande et le rôle approprié. Il n’existe pas encore d’écran d’administration des comptes.
+
+## Accès depuis d’autres postes
+
+Ne pas lancer le serveur sur le réseau en HTTP. Le serveur refuse ce démarrage si les deux variables TLS ne sont pas définies. Un déploiement réseau exige un certificat de confiance correspondant au nom utilisé par les postes, une clé privée protégée et un pare-feu limité aux appareils autorisés.
+
+Exemple de configuration TLS directe, à adapter aux chemins réels du certificat :
+
+```sh
+export CLINIC_HOST=0.0.0.0
+export CLINIC_TLS_CERT=/chemin/protege/certificat.pem
+export CLINIC_TLS_KEY=/chemin/protege/cle-privee.pem
+python3 app.py
+```
+
+Les postes utilisent alors `https://NOM-DU-SERVEUR:8765`. Ne pas contourner un avertissement de certificat et ne pas transmettre la clé privée dans Git, par courriel ou dans un outil d’assistance. Cet exemple active le chiffrement du transport; il ne transforme pas le prototype en système prêt pour les soins.
+
+## Tests de base
+
+Vérifier la syntaxe avec `python3 -m py_compile app.py` et, si Node.js est installé, `node --check static/app.js`. Les essais d’intégration doivent utiliser une base temporaire et des comptes et dossiers synthétiques. Ne pas tester sur une base contenant des patients.
+
+## Limites avant tout usage clinique
+
+La version actuelle utilise un fichier SQLite local et n’a pas de sauvegarde chiffrée ni de restauration testée. Le chiffrement au repos dépend du chiffrement du disque, par exemple FileVault sur ce Mac. La gestion des comptes, la révocation centralisée, l’authentification multifacteur, les procédures d’incident et la surveillance ne sont pas achevées.
+
+Les parcours métier de caisse, prescriptions et laboratoire ne sont que des entrées génériques. La validation indépendante des résultats, les corrections par addendum et les paiements traçables ne sont pas encore implémentés. Les autorisations ont besoin d’une revue clinique et de sécurité. La conformité locale n’a pas été évaluée, car le pays de la clinique n’est pas encore indiqué.
+
+Utiliser uniquement les deux dossiers de démonstration fictifs et des tests synthétiques. Ne saisir, importer ou partager aucun renseignement de patient. Avant un pilote réel, faire examiner le logiciel par un professionnel de la sécurité et de la santé numérique, préciser le pays d’exercice et tester les sauvegardes et la restauration.
+
+## Fichiers du projet
+
+- `app.py` : serveur Python, API, SQLite, authentification, permissions et WebSocket.
+- `static/` : interface Web.
+- `clinic-demo.sqlite3` : base locale créée au démarrage; elle ne doit jamais être commitée.
+- `schema.sql` : ébauche de schéma PostgreSQL pour une évolution future; elle n’est pas utilisée par l’application actuelle.
+- `ARCHITECTURE.md` : état actuel et pistes de conception.
+
+Les développeurs peuvent travailler sur le code local avec leur éditeur, y compris Claude Code. Ne pas lui fournir de données médicales réelles ni de secrets.

@@ -1,50 +1,45 @@
-#  Gestion des dossiers patients
+# Architecture de gestion des dossiers patients
 
-## Objectif
-Un dossier patient unique, accessible par identifiant depuis "$PATH"accueil, la caisse, le mLarchitecturedecin et le laboratoire. Chaque service ajoute des  lments dats; les anciennes visites restent consultables et ne sont pas crases.
+## État du projet
 
-## Dcisions
-- Code local uniquement dans ce dossier; aucune synchronisation Manus "$PATH"est configurNe.
-- Cl interne UUID immuable. Numro lisible unique attribu par la clinique; les initiales sont un suffixe indicatif, jamais la cl ni un lment garantissant "$PATH"unicitL.
-- Le patient peut avoir plusieurs visites. Notes, prescriptions, ordres "$PATH"analyse, rDsultats, factures et documents sont rattachs  la visite pertinente.
-- Rsultat de laboratoire valid non modifiable silencieusement : toute correction conserve version originale, auteur, date et motif.
-- Paiement annul par contre-criture documente, pas par suppression. Consultations et changements sensibles audits.
-- API authentifie et contrlllles "$PATH"accDs ctttt serveur; "$PATH"interface seule ne protLge pas les donnes.
-- Documents dans un stockage priv, rfrencs par cl, jamais par URL publique.
+Le dépôt contient un prototype Python avec interface Web, SQLite, comptes nominatifs et notifications WebSocket. Les données de démonstration sont fictives. Le code et la base restent sur l’ordinateur de la clinique; seul le code est suivi dans le dépôt Git privé.
 
-## Architecture logique
-1. Interface Web interne, adapte au rlllle.
-2. API authentifie, seule couche applicative autorise  modifier la base.
-3. PostgreSQL, source de vrit commune.
-4. Stockage priv des fichiers.
-5. Journal "$PATH"audit append-only et Dvnements de synchronisation.
+La version actuelle n’est pas un dossier médical électronique prêt à être utilisé en soins. Les rôles réduisent l’accès à certaines fonctions et catégories de notes, mais ces règles n’ont pas fait l’objet d’une validation clinique, légale ou indépendante. La loi applicable n’est pas déterminée, car le pays d’exercice n’a pas été communiqué.
 
-Un prototype local avec donnes synthtiques ne convient pas encore  une clinique multi-postes. Un pilote rel ncessitera serveur rseau scuris et base centrale, sauvegardes testes et gestion des pannes.
+## Fonctionnement actuel
 
-## Parcours
-### Accueil
-Rechercher "$PATH"abord par numDro, vrifier deux lments "$PATH"identitD, puis ouvrir une visite. En cas de correspondance ambigu, faire vrifier les doublons au lieu de crer un nouveau dossier. "$PATH"accueil gLre identit et arrive; les notes mdicales restent limites par rlllle.
+Le navigateur communique avec une API HTTP locale sur `127.0.0.1:8765`. Cette écoute locale est le réglage par défaut. Une écoute sur une autre interface réseau est refusée sans certificat TLS et clé privée configurés. Les notifications WebSocket demandent une session valide et la même origine. Elles transmettent un signal de rafraîchissement, pas le contenu des dossiers.
 
-### Caisse
-mettre une facture par visite, saisir les lignes et paiements avec montant, devise, reu, auteur et date. Paiement partiel conserv avec solde; correction par annulation traable.
+SQLite est le stockage réel du prototype. `schema.sql` est une ébauche PostgreSQL distincte et n’est pas exécutée par l’application. Les utilisateurs sont ajoutés depuis le terminal. Les mots de passe sont dérivés par PBKDF2-HMAC-SHA-256. Les sessions sont conservées sous forme de condensat du jeton, avec expiration prévue après huit heures. Les écritures nécessitent une origine conforme et un jeton CSRF. Les contrôles de rôle sont appliqués par l’API.
 
-### Mdecin
-Consulter "$PATH"historique longitudinal autorisL, puis ajouter notes, diagnostics, prescriptions et demandes de laboratoire. Une note signe est corrige par addendum li  "$PATH"original.
+Les rôles implémentés sont `admin`, `reception`, `cashier`, `clinician`, `lab_technician` et `lab_verifier`. L’accueil peut créer des patients et ouvrir des visites. La caisse peut ajouter des entrées de caisse. Le médecin voit toutes les entrées et peut ajouter au dossier. Les rôles de laboratoire voient les entrées de leur service. Ces droits décrivent le prototype et ne constituent pas une politique d’accès validée.
 
-### Laboratoire
-Voir les ordres en attente, vLrifier patient et prlvement, saisir valeurs, units et intervalles de rfrence. Le vrificateur approuve; le rsultat valid devient visible dans le dossier. Toute correction conserve sa trace.
+Le journal actuel enregistre certaines connexions, déconnexions, consultations de dossier et écritures. Il n’est pas immuable et ne doit pas être considéré comme une preuve d’audit réglementaire. Il n’existe pas encore de gestion complète des factures, paiements, prescriptions, ordres d’analyse ni validation à deux personnes des résultats.
 
-### Historique
-La recherche par numro affiche les visites par date et les lments de chaque service, selon les droits. La cltttture "$PATH"une visite ne ferme ni ne supprime le dossier patient.
+## Modèle de dossier visé
 
-## RDlllles initiaux
-Accueil : identit et visites. Caisse : factures et paiements. Mdecin : contenu clinique. Technicien labo : ordres et saisie des rsultats. Vrificateur labo : validation et amendements. Administrateur : comptes, rlllles et catalogues. Auditeur : lecture des traces. Appliquer le moindre privilge; accs "$PATH"urgence rare, justifiD et audit.
+Chaque patient possède un UUID interne stable et un numéro lisible attribué par la clinique. Le numéro lisible ne doit jamais servir de clé technique ni de preuve d’identité. Avant une création, l’accueil doit vérifier les doublons et confirmer l’identité selon la procédure de la clinique.
 
-##  faire avant toute donne relle
-Dterminer pays, rgles de confidentialit et conservation; authentification robuste; chiffrement transit/repos; permissions API dtailles; sauvegardes chiffres et tests de restauration; audit protg; comptes nominatifs; procdure "$PATH"incident et de panne; tests "$PATH"accDds ngatifs, doublons, concurrence et import historique. Ne pas utiliser de donnes patient en dveloppement, dans un dptttt public ou un assistant externe.
+Un dossier contient plusieurs visites datées. Les notes cliniques, prescriptions, demandes d’analyse, résultats, factures et paiements doivent être associés au patient, à la visite, au service et à l’auteur. L’historique doit conserver les anciennes versions. Une note signée ou un résultat validé doit être corrigé par un addendum motivé, sans effacer l’original.
 
-## Critres du premier incrment
-Crer un patient avec numro unique mme lors de crations simultanes; retrouver son dossier; ouvrir visite sans modifier les prcdentes; saisir et valider une analyse; saisir un paiement partiel; refuser ctttt API les actions hors rlllle; auditer "$PATH"accLs sensible; restaurer une sauvegarde de test.
+Le laboratoire doit séparer la saisie d’un résultat de son approbation. Les paiements doivent être conservés avec montant, devise, reçu et auteur. Toute correction financière doit être traçable et ne doit pas supprimer l’opération d’origine. Ces règles sont des objectifs de conception; elles ne sont pas encore toutes présentes dans le code.
 
-## Choix  confirmer
-Pays et devise, sites, utilisateurs et postes, fonctionnement hors Internet, langues, examens et mdicaments prioritaires, rgles de validation laboratoire, reus et import ventuel de dossiers papier.
+## Cible technique avant un pilote
+
+Une mise en service multi-postes devra s’appuyer sur un serveur administré, une base centrale supportant les accès concurrents, un canal TLS validé et un stockage privé pour les documents. L’architecture devra préciser les sauvegardes, la restauration, la continuité en cas de panne et la gestion des mises à jour. SQLite convient au prototype local, pas à une exploitation clinique multi-utilisateur sans évaluation spécialisée.
+
+Les comptes devront être nominatifs et révocables. Les droits devront suivre le moindre privilège et être testés côté serveur. Le journal devra être protégé contre la modification et faire l’objet d’une politique de conservation. Les sauvegardes devront être chiffrées et leur restauration testée. Le chiffrement du disque protège le fichier SQLite au repos lorsque l’ordinateur est éteint, mais ne remplace pas la sécurité d’un service de production.
+
+## Parcours à terminer
+
+- **Accueil :** recherche par numéro, contrôle d’identité, détection des doublons et ouverture de visite.
+- **Caisse :** facture par visite, paiements partiels, reçus et annulations traçables.
+- **Médecin :** notes signées, diagnostics, prescriptions et demandes d’analyse; corrections par addendum.
+- **Laboratoire :** ordres en attente, prélèvements, valeurs avec unités et références, vérification indépendante et publication du résultat.
+- **Historique :** accès longitudinal selon une politique validée, sans écrasement des visites antérieures.
+
+## Conditions avant les données réelles
+
+La clinique doit préciser le pays, les règles de confidentialité, la conservation et les obligations de signalement. Il faut ensuite faire réaliser une revue indépendante de sécurité et de conformité, formaliser les responsabilités d’accès, activer le chiffrement du disque et du réseau, configurer des sauvegardes chiffrées et effectuer un exercice de restauration.
+
+Les essais doivent couvrir les rôles autorisés et refusés, les sessions expirées, les doublons, les écritures concurrentes, les interruptions réseau, la traçabilité et la restauration. Aucun dossier réel ne doit être utilisé dans le développement, les démonstrations ou les outils d’assistance.
