@@ -57,6 +57,28 @@ Le terminal demande le nom affiché sur les documents puis deux fois un mot de p
 
 ## Site d’essai en ligne (testeurs sans installation)
 
+Deux façons de publier la version d’essai, au choix.
+
+### Version dans le navigateur (Vercel ou tout hébergeur statique) — recommandée
+
+L’application entière, serveur Python compris, tourne **dans le navigateur du testeur** grâce à [Pyodide](https://pyodide.org) (Python compilé en WebAssembly). Le site publié est purement statique : aucun serveur, aucune base partagée. Chaque testeur a **ses propres patients fictifs**, rien n’est envoyé à un serveur, et tout repart de zéro au rechargement de la page. La première ouverture télécharge environ 10 Mo (le moteur Python, chargé depuis cdn.jsdelivr.net), puis le navigateur le garde en cache.
+
+Mise en ligne sur Vercel (offre gratuite) :
+
+1. Créer un compte sur [vercel.com](https://vercel.com) avec *Continue with GitHub*.
+2. **Add New… → Project**, importer le dépôt `gestion-clinique`, puis **Deploy** sans rien changer : `vercel.json` indique la commande de construction (`sh navigateur/construire.sh`) et le dossier publié (`dist/`).
+3. Vercel donne une adresse `https://gestion-clinique-….vercel.app` à envoyer aux testeurs. Chaque envoi sur GitHub republie le site.
+
+Pour essayer en local exactement comme sur Vercel (mêmes en-têtes de sécurité) :
+
+```bash
+sh navigateur/construire.sh && python3 navigateur/servir_local.py
+```
+
+puis ouvrir http://127.0.0.1:8790. Limites de cette version : un seul poste (pas de temps réel entre postes), pas de sauvegarde, et les documents imprimables s’ouvrent dans une fenêtre que le navigateur doit autoriser.
+
+### Serveur Python hébergé (Render)
+
 Le dépôt contient de quoi publier la **version d’essai** (patients fictifs, un clic par profil) sur un hébergeur qui fournit l’HTTPS : `Dockerfile` et `render.yaml`. Le site démarre avec `python lancer.py --en-ligne`, qui force le mode essai sur la base `essai/` et refuse toute autre base. Derrière l’HTTPS de l’hébergeur, l’origine `https://` est exigée, le cookie de session est `Secure` et l’administration est en lecture seule.
 
 Mise en ligne sur Render (offre gratuite) :
@@ -130,6 +152,7 @@ Utiliser uniquement des dossiers fictifs et des tests synthétiques. Ne saisir, 
 - `static/` : interface Web, logo de la clinique et feuille de style d’impression.
 - `lancer.py`, `Lancer.command`, `Lancer.bat`, `lancer.sh` : lanceurs macOS, Windows et Linux (premier administrateur, ouverture du navigateur).
 - `Essai.command`, `Essai.bat`, `essai.sh` et `demo.py` : version d’essai (base `essai/` recréée à chaque lancement, patients fictifs, connexion en un clic par profil, port 8766).
+- `navigateur/` et `vercel.json` : version d’essai qui tourne entièrement dans le navigateur (Pyodide), publiée comme site statique sur Vercel; `dist/` est produit par `navigateur/construire.sh` et n’est pas commité.
 - `Dockerfile`, `.dockerignore`, `render.yaml` : site d’essai public chez un hébergeur (voir *Site d’essai en ligne*).
 - `GUIDE.md` : guide d’utilisation et scénarios d’essai pour les testeurs.
 - `PLAN-VERSION-PATIENT.md` : plan d’un futur portail patient (cadre légal ARTCI, architecture, étapes); rien n’est encore développé.

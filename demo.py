@@ -23,25 +23,31 @@ ACCOUNTS = [  # identifiant, rôle, nom affiché
 ]
 
 
+def http_transport(port):
+    """Envoi par le réseau local vers un serveur temporaire : (méthode, chemin, corps, en-têtes) → (statut, Set-Cookie, corps)."""
+    def send(method, path, body, headers):
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+        c.request(method, path, body, headers)
+        r = c.getresponse(); out = r.read().decode(); sc = r.getheader('Set-Cookie') or ''
+        c.close(); return r.status, sc, out
+    return send, f'127.0.0.1:{port}'
+
+
 class _Client:
-    def __init__(self, port, username):
-        self.port, self.cookie, self.csrf = port, '', ''
+    def __init__(self, transport, username):
+        (self.send, self.host), self.cookie, self.csrf = transport, '', ''
         st, me = self.call('POST', '/api/login', {'username': username, 'demo': True, 'code': app.ESSAI_CODE})
         if st != 200: raise RuntimeError(f'Connexion essai impossible ({username}) : {me}')
         self.csrf = me['csrf']
 
     def call(self, method, path, data=None):
-        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
-        h = {'Content-Type': 'application/json', 'Host': f'127.0.0.1:{self.port}', 'Origin': f'http://127.0.0.1:{self.port}'}
+        h = {'Content-Type': 'application/json', 'Host': self.host, 'Origin': f'http://{self.host}'}
         if self.cookie: h['Cookie'] = self.cookie
         if self.csrf: h['X-CSRF-Token'] = self.csrf
-        c.request(method, path, json.dumps(data) if data is not None else None, h)
-        r = c.getresponse(); body = r.read().decode()
-        sc = r.getheader('Set-Cookie')
-        if sc and sc.startswith('clinic_session='): self.cookie = sc.split(';')[0]
-        c.close()
-        try: return r.status, json.loads(body)
-        except ValueError: return r.status, body
+        status, sc, body = self.send(method, path, json.dumps(data) if data is not None else None, h)
+        if sc.startswith('clinic_session='): self.cookie = sc.split(';')[0]
+        try: return status, json.loads(body)
+        except ValueError: return status, body
 
     def post(self, path, data):
         st, b = self.call('POST', path, data)
@@ -49,9 +55,9 @@ class _Client:
         return b
 
 
-def _scenario(port):
+def _scenario(transport):
     today = datetime.date.today().isoformat()
-    n, t, b, k = (_Client(port, u) for u in ('infirmier', 'technicien', 'biologiste', 'caisse'))
+    n, t, b, k = (_Client(transport, u) for u in ('infirmier', 'technicien', 'biologiste', 'caisse'))
     # 1. Adulte : paludisme, allergie aux pénicillines, ordonnance, facture avec acompte
     awa = n.post('/api/patients', {'first_name': 'Awa', 'middle_name': 'Démo', 'last_name': 'Koné', 'sex': 'F', 'birth_date': '1997-03-02',
                                    'phone': '00 00 00 00 01', 'social_protection': 'CMU', 'contact_pref': 'WhatsApp'})['id']
@@ -91,8 +97,12 @@ def _scenario(port):
     n.post('/api/visits', {'patient_id': kouassi, 'reason': 'Consultation (fictif)'})
 
 
-def prepare():
-    """(Re)crée la base d'essai : comptes de démonstration puis scénario fictif."""
+def prepare(transport=None):
+    """(Re)crée la base d'essai : comptes de démonstration puis scénario fictif.
+
+    Sans transport, le scénario passe par un serveur temporaire sur le réseau local ; la version
+    « dans le navigateur » (navigateur/essai_navigateur.py) fournit son propre transport, sans réseau.
+    """
     if not app.DEMO or 'essai' not in app.DB.name.lower():
         raise SystemExit("demo.prepare() n'est permis que sur une base d'essai en mode essai.")
     app.DB.parent.mkdir(parents=True, exist_ok=True)
@@ -100,7 +110,8 @@ def prepare():
     app.init()
     for username, role, full in ACCOUNTS:  # mot de passe aléatoire jamais affiché : on entre en un clic
         app.create_user(username, role, secrets.token_urlsafe(24), full)
+    if transport is not None: return _scenario(transport)
     srv = app.ThreadingHTTPServer(('127.0.0.1', 0), app.H); srv.is_tls = False
     th = threading.Thread(target=srv.serve_forever, daemon=True); th.start()
-    try: _scenario(srv.server_address[1])
+    try: _scenario(http_transport(srv.server_address[1]))
     finally: srv.shutdown(); srv.server_close()

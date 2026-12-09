@@ -10,3 +10,4 @@ __pycache__/
 sauvegardes/
 journal-erreurs.log
 essai/
+dist/

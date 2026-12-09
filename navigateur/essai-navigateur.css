@@ -1,0 +1,14 @@
+/* Écran de chargement de la version d'essai dans le navigateur */
+.essai-chargement { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 20px;
+  background: linear-gradient(135deg, #1a2a8a, #0d1650); color: #fff; font-family: inherit }
+.essai-carte { display: grid; gap: 12px; justify-items: center; text-align: center; max-width: 420px }
+.essai-carte img { width: 72px; height: 72px; border-radius: 16px; background: #fff; padding: 6px; object-fit: contain }
+.essai-carte b { font-size: 20px }
+.essai-etape { font-size: 14px; opacity: .9; min-height: 2.6em }
+.essai-carte small { font-size: 12px; opacity: .7 }
+.essai-barre { width: 220px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .2); overflow: hidden }
+.essai-barre i { display: block; width: 40%; height: 100%; border-radius: 4px; background: #fff; animation: essai-va 1.2s ease-in-out infinite }
+.erreur .essai-barre { display: none }
+.erreur .essai-etape { color: #ffd2d2 }
+@keyframes essai-va { from { transform: translateX(-100%) } to { transform: translateX(250%) } }
+@media (prefers-reduced-motion: reduce) { .essai-barre i { animation: none; width: 100% } }

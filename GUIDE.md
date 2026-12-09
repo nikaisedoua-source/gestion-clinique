@@ -8,7 +8,17 @@ Ce guide s’adresse aux personnes qui testent l’application du **Centre Médi
 
 ## 0. Le plus simple : essayer en ligne, sans rien installer
 
-Si l’on vous a envoyé un **lien du site d’essai** (adresse en `https://…onrender.com`), ouvrez-le dans votre navigateur, sur ordinateur ou téléphone, et passez directement à la **section 3**.
+Si l’on vous a envoyé un **lien du site d’essai**, ouvrez-le dans votre navigateur (Chrome, Edge, Firefox ou Safari récents, sur ordinateur ou téléphone) et passez directement à la **section 3**.
+
+**Lien en `https://…vercel.app`** : l’application tourne entièrement dans votre navigateur.
+
+- Un écran « Préparation de la version d’essai… » s’affiche d’abord : **jusqu’à une minute** la première fois (environ 10 Mo à télécharger), quelques secondes ensuite.
+- Vos patients fictifs **ne sont qu’à vous** : les autres testeurs ne les voient pas, et rien n’est envoyé à un serveur.
+- **Recharger la page efface tout** et recrée les patients fictifs de départ. Le badge en haut indique « Dans ce navigateur ».
+- Pour imprimer une fiche, une ordonnance ou un reçu, **autorisez les fenêtres surgissantes** pour ce site si le navigateur le demande.
+- L’administration fonctionne entièrement (scénario G), puisque personne d’autre n’est concerné.
+
+**Lien en `https://…onrender.com`** : l’application tourne sur un serveur partagé.
 
 - La première ouverture peut prendre **jusqu’à une minute** : le site gratuit se met en veille quand personne ne l’utilise.
 - Le site est **partagé entre tous les testeurs** : vous voyez les patients fictifs créés par les autres. À chaque réveil du site, tout repart de zéro.
@@ -103,7 +113,7 @@ Pour essayer un autre métier : bouton **« Changer de profil »** en haut à dr
 Les numéros ivoiriens à 10 chiffres reçoivent automatiquement l’indicatif **+225**. Les patients fictifs ont des numéros en `00 00 00 00 0x` qui n’appartiennent à personne : WhatsApp indiquera que le numéro n’existe pas, c’est normal.
 
 ### G. Administration
-*Sur le site en ligne, seule l’étape 1 est possible (administration en lecture seule).*
+*Sur le site en `…onrender.com`, seule l’étape 1 est possible (administration en lecture seule). Sur le site en `…vercel.app`, tout fonctionne mais la sauvegarde reste dans l’onglet.*
 
 1. Profil **Administration** → **Journal d’audit** : retrouvez les actions des scénarios précédents (alerte contournée, contact patient, validation…).
 2. Modifiez un **tarif**, puis vérifiez qu’il apparaît sur une nouvelle facture.
