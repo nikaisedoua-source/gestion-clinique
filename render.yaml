@@ -1,0 +1,10 @@
+# Déploiement du site d'essai public sur Render (offre gratuite) : New → Blueprint → ce dépôt.
+# Données fictives uniquement ; elles repartent de zéro à chaque redémarrage du service.
+services:
+  - type: web
+    name: clinique-ndotre-essai
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    autoDeploy: true

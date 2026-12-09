@@ -416,3 +416,5 @@ button.act small { display: block; margin-top: 1px; font-weight: 500; font-size:
 .channels { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
 .channels button { flex: 1 1 120px; padding: 10px 12px }
 #contactWarn:empty { display: none }
+
+.demo-public { margin: 4px 0 10px; padding: 10px 12px; border-radius: 10px; background: #fff7e6; border: 1px solid #f3d19c; color: #6b4a00; font-size: 12.5px; line-height: 1.45 }

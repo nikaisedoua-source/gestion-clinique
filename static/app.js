@@ -167,12 +167,15 @@ async function demoPicker(x, message) {
   const form = $('form', x);
   form.innerHTML = `<small class="eyebrow">MODE ESSAI · DONNÉES FICTIVES</small><h1>Choisissez un profil</h1>
     <p>Aucun mot de passe : chaque bouton ouvre l'application avec les droits de ce métier. Les patients sont inventés et repartent de zéro à chaque lancement.</p>
+    ${d.public ? `<div class="demo-public"><b>Site d'essai public, partagé entre testeurs.</b> Tout le monde voit les mêmes patients fictifs ; ils sont recréés à chaque redémarrage. <b>N'entrez jamais de nom, téléphone ou résultat d'un vrai patient.</b></div>` : ''}
+    ${d.code ? `<label>Code d'accès des testeurs<input id="demoCode" autocomplete="off" value="${esc(sessionStorage.getItem('essaiCode') || '')}"></label>` : ''}
     <div class="demo-roles">${d.accounts.map(a => `<button type="button" data-u="${esc(a.username)}" class="demo-role"><span class="avatar sm" aria-hidden="true">${esc((ROLE_LABEL[a.role] || a.role).slice(0, 2).toUpperCase())}</span>
       <span><b>${esc(ROLE_LABEL[a.role] || a.role)}</b><small>${esc(DEMO_HINT[a.role] || '')}</small></span></button>`).join('')}</div>
     <p class="login-error">${esc(message)}</p>
     <small class="setup-hint">Guide d'utilisation : <a href="https://github.com/nikaisedoua-source/gestion-clinique/blob/main/GUIDE.md" target="_blank" rel="noopener">GUIDE.md</a> (aussi dans le dossier de l'application).</small>`;
   $$('.demo-role', form).forEach(b => b.onclick = async () => {
-    try { state.me = await api('/api/login', { username: b.dataset.u, demo: true }); x.remove(); await start(); }
+    const code = $('#demoCode', form)?.value.trim() || '';
+    try { state.me = await api('/api/login', { username: b.dataset.u, demo: true, code }); sessionStorage.setItem('essaiCode', code); x.remove(); await start(); }
     catch (err) { $('.login-error', form).textContent = err.message; }
   });
   $('.demo-role', form)?.focus();

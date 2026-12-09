@@ -82,6 +82,58 @@ class ModeEssai(unittest.TestCase):
             proc.terminate(); proc.wait(10)
         self.assertTrue((ROOT / 'essai' / 'essai.sqlite3').exists())
 
+    def wait_ready(self, proc, port):
+        import time, urllib.request
+        deadline = time.time() + 120
+        while True:
+            try: urllib.request.urlopen(f'http://127.0.0.1:{port}/api/health', timeout=1); return
+            except OSError:
+                if proc.poll() is not None: self.fail('Le serveur d\'essai s\'est arrêté :\n' + proc.stdout.read())
+                if time.time() > deadline: self.fail('Le serveur d\'essai ne répond pas après 120 s')
+                time.sleep(0.5)
+
+    def test_site_public_en_ligne(self):
+        """Derrière l'HTTPS de l'hébergeur : origine https, cookie Secure, code d'accès, administration en lecture seule."""
+        import http.client, json
+        code = secrets.token_hex(4)
+        with __import__('socket').socket() as so:
+            so.bind(('127.0.0.1', 0)); port = so.getsockname()[1]
+        proc, _ = self.run_essai({'PORT': str(port), 'CLINIC_ESSAI_CODE': code}, args=('--en-ligne',))
+        try:
+            self.wait_ready(proc, port)
+            host = f'127.0.0.1:{port}'
+
+            def call(method, path, data=None, cookie='', csrf='', origin=f'https://{host}'):
+                c = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+                h = {'Content-Type': 'application/json', 'Host': host, 'Origin': origin, 'X-Forwarded-For': '203.0.113.9'}
+                if cookie: h['Cookie'] = cookie
+                if csrf: h['X-CSRF-Token'] = csrf
+                c.request(method, path, json.dumps(data) if data is not None else None, h)
+                r = c.getresponse(); body = r.read().decode(); sc = r.getheader('Set-Cookie') or ''
+                c.close(); return r.status, (json.loads(body) if body.startswith('{') or body.startswith('[') else body), sc
+
+            st, d, _ = call('GET', '/api/demo')
+            self.assertTrue(d['public']); self.assertTrue(d['code'])
+            self.assertEqual(call('POST', '/api/login', {'username': 'admin', 'demo': True})[0], 401)  # sans code
+            self.assertEqual(call('POST', '/api/login', {'username': 'admin', 'demo': True, 'code': code}, origin=f'http://{host}')[0], 403)
+            st, me, sc = call('POST', '/api/login', {'username': 'admin', 'demo': True, 'code': code})
+            self.assertEqual(st, 200, me); self.assertIn('Secure', sc)
+            cookie = sc.split(';')[0]
+            st, b, _ = call('POST', '/api/admin/users', {'username': 'intrus', 'role': 'admin', 'password': 'x' * 20}, cookie, me['csrf'])
+            self.assertEqual(st, 403); self.assertIn('lecture seule', b['error'])
+            self.assertEqual(call('GET', '/api/admin/audit', cookie=cookie)[0], 200)  # la lecture reste possible
+            st, p, _ = call('POST', '/api/patients', {'first_name': 'Test', 'last_name': 'EnLigne', 'sex': 'F', 'birth_date': '1990-01-01'}, cookie, me['csrf'])
+            self.assertEqual(st, 201, p)
+        finally:
+            proc.terminate(); proc.wait(10)
+
+    def test_site_public_refuse_hors_essai(self):
+        import subprocess
+        env = {**os.environ, 'CLINIC_PUBLIC_ESSAI': '1', 'CLINIC_HOST': '0.0.0.0', 'CLINIC_DB': str(Path(tempfile.mkdtemp()) / 'clinique.sqlite3')}
+        env.pop('CLINIC_DEMO', None)
+        r = subprocess.run([sys.executable, '-c', 'import app; app.main()'], cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(r.returncode, 0); self.assertIn('essai', r.stderr)
+
     def test_essai_refuse_sur_une_autre_base(self):
         import subprocess
         env = {**os.environ, 'CLINIC_DEMO': '1', 'CLINIC_NO_BROWSER': '1', 'CLINIC_DB': str(Path(tempfile.mkdtemp()) / 'clinique.sqlite3')}

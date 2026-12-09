@@ -55,6 +55,18 @@ python3 app.py --create-user NOM admin
 
 Le terminal demande le nom affiché sur les documents puis deux fois un mot de passe d’au moins 16 caractères. Conserver le mot de passe dans un gestionnaire sécurisé. Les rôles disponibles sont `admin`, `reception` (accueil), `nurse` (infirmier), `cashier` (caisse), `clinician` (médecin), `lab_technician` (technicien de laboratoire) et `lab_verifier` (biologiste). Les autres comptes se créent ensuite dans l’onglet *Administration*. Un administrateur ne peut ni changer son propre rôle ni désactiver son propre compte; désactiver un compte ou changer son mot de passe ferme ses sessions ouvertes.
 
+## Site d’essai en ligne (testeurs sans installation)
+
+Le dépôt contient de quoi publier la **version d’essai** (patients fictifs, un clic par profil) sur un hébergeur qui fournit l’HTTPS : `Dockerfile` et `render.yaml`. Le site démarre avec `python lancer.py --en-ligne`, qui force le mode essai sur la base `essai/` et refuse toute autre base. Derrière l’HTTPS de l’hébergeur, l’origine `https://` est exigée, le cookie de session est `Secure` et l’administration est en lecture seule.
+
+Mise en ligne sur Render (offre gratuite) :
+
+1. Créer un compte sur [render.com](https://render.com) avec *Sign in with GitHub*.
+2. **New → Blueprint**, choisir le dépôt `gestion-clinique`, puis **Apply**. Render construit l’image et donne une adresse `https://clinique-ndotre-essai….onrender.com`.
+3. Facultatif : dans *Environment*, ajouter `CLINIC_ESSAI_CODE` avec un code à donner aux testeurs. Sans ce code, n’importe qui disposant du lien peut entrer.
+
+L’offre gratuite met le site en veille après environ 15 minutes sans visite. Le réveil prend environ une minute et recrée les patients fictifs : rien n’est conservé. **Ce site ne doit jamais recevoir de données réelles.** Chaque envoi sur GitHub redéploie le site, et un essai automatique construit et démarre l’image Docker.
+
 ## Sauvegardes et restauration
 
 Pendant que le serveur tourne, une copie cohérente de la base est faite toutes les 6 heures, vérifiée (`PRAGMA integrity_check`) et protégée en lecture (droits 600). Les 60 dernières copies sont gardées. Une sauvegarde immédiate se lance depuis *Administration* ou avec :
@@ -118,6 +130,7 @@ Utiliser uniquement des dossiers fictifs et des tests synthétiques. Ne saisir, 
 - `static/` : interface Web, logo de la clinique et feuille de style d’impression.
 - `lancer.py`, `Lancer.command`, `Lancer.bat`, `lancer.sh` : lanceurs macOS, Windows et Linux (premier administrateur, ouverture du navigateur).
 - `Essai.command`, `Essai.bat`, `essai.sh` et `demo.py` : version d’essai (base `essai/` recréée à chaque lancement, patients fictifs, connexion en un clic par profil, port 8766).
+- `Dockerfile`, `.dockerignore`, `render.yaml` : site d’essai public chez un hébergeur (voir *Site d’essai en ligne*).
 - `GUIDE.md` : guide d’utilisation et scénarios d’essai pour les testeurs.
 - `PLAN-VERSION-PATIENT.md` : plan d’un futur portail patient (cadre légal ARTCI, architecture, étapes); rien n’est encore développé.
 - `tests/` : essais d’intégration sur base temporaire.

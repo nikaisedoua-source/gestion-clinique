@@ -43,3 +43,22 @@ jobs:
             sleep 1
           done
           cat "$RUNNER_TEMP/serveur.log"; exit 1
+
+  conteneur:
+    name: Site d'essai en ligne (conteneur Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire l'image
+        run: docker build -t clinique-essai .
+      - name: Démarrer comme chez l'hébergeur et vérifier
+        run: |
+          docker run -d --name essai -p 8080:8080 -e PORT=8080 clinique-essai
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8080/api/health > /dev/null && break
+            sleep 2
+          done
+          docker logs essai
+          curl -fsS http://127.0.0.1:8080/api/demo | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['demo'] and d['public'] and len(d['accounts']) == 7, d; print('Site d essai public prêt :', len(d['accounts']), 'profils')"
+          test "$(docker inspect -f '{{.Config.User}}' essai)" = clinique

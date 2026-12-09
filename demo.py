@@ -26,7 +26,7 @@ ACCOUNTS = [  # identifiant, rôle, nom affiché
 class _Client:
     def __init__(self, port, username):
         self.port, self.cookie, self.csrf = port, '', ''
-        st, me = self.call('POST', '/api/login', {'username': username, 'demo': True})
+        st, me = self.call('POST', '/api/login', {'username': username, 'demo': True, 'code': app.ESSAI_CODE})
         if st != 200: raise RuntimeError(f'Connexion essai impossible ({username}) : {me}')
         self.csrf = me['csrf']
 

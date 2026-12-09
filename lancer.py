@@ -17,7 +17,11 @@ for stream in (sys.stdout, sys.stderr):  # accents lisibles dans la console Wind
     try: stream.reconfigure(encoding='utf-8')
     except (AttributeError, ValueError): pass
 
-ESSAI = '--essai' in sys.argv
+EN_LIGNE = '--en-ligne' in sys.argv  # site d'essai public chez un hébergeur (voir Dockerfile, render.yaml)
+ESSAI = '--essai' in sys.argv or EN_LIGNE
+if EN_LIGNE:  # l'hébergeur fournit l'HTTPS et le port ($PORT) ; aucun navigateur à ouvrir sur le serveur
+    os.environ.update({'CLINIC_PUBLIC_ESSAI': '1', 'CLINIC_HOST': '0.0.0.0', 'CLINIC_NO_BROWSER': '1'})
+    if os.getenv('PORT'): os.environ['CLINIC_PORT'] = os.environ['PORT']
 if ESSAI:  # base séparée, recréée à chaque lancement, jamais la base de la clinique
     os.environ.update({'CLINIC_DEMO': '1', 'CLINIC_DB': os.path.join(os.getcwd(), 'essai', 'essai.sqlite3'),
                        'CLINIC_BACKUP_HOURS': '0', 'CLINIC_ERROR_LOG': os.path.join(os.getcwd(), 'essai', 'journal-erreurs.log'),

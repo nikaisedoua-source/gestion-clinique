@@ -1,0 +1,12 @@
+.git
+.github
+tests
+essai
+sauvegardes
+__pycache__
+*.sqlite*
+*.db
+*.log
+.env*
+.DS_Store
+._*

@@ -6,6 +6,17 @@ Ce guide s’adresse aux personnes qui testent l’application du **Centre Médi
 
 ---
 
+## 0. Le plus simple : essayer en ligne, sans rien installer
+
+Si l’on vous a envoyé un **lien du site d’essai** (adresse en `https://…onrender.com`), ouvrez-le dans votre navigateur, sur ordinateur ou téléphone, et passez directement à la **section 3**.
+
+- La première ouverture peut prendre **jusqu’à une minute** : le site gratuit se met en veille quand personne ne l’utilise.
+- Le site est **partagé entre tous les testeurs** : vous voyez les patients fictifs créés par les autres. À chaque réveil du site, tout repart de zéro.
+- Si un **code d’accès** est demandé, il vous a été donné avec le lien.
+- En ligne, l’**administration est en lecture seule** : les comptes, les tarifs et les sauvegardes ne se modifient pas.
+
+Les sections 1 et 2 ne servent que pour installer la version d’essai sur votre propre ordinateur.
+
 ## 1. Installer (une seule fois, 5 minutes)
 
 1. **Installer Python** (gratuit), version 3.10 ou plus récente :
@@ -92,6 +103,8 @@ Pour essayer un autre métier : bouton **« Changer de profil »** en haut à dr
 Les numéros ivoiriens à 10 chiffres reçoivent automatiquement l’indicatif **+225**. Les patients fictifs ont des numéros en `00 00 00 00 0x` qui n’appartiennent à personne : WhatsApp indiquera que le numéro n’existe pas, c’est normal.
 
 ### G. Administration
+*Sur le site en ligne, seule l’étape 1 est possible (administration en lecture seule).*
+
 1. Profil **Administration** → **Journal d’audit** : retrouvez les actions des scénarios précédents (alerte contournée, contact patient, validation…).
 2. Modifiez un **tarif**, puis vérifiez qu’il apparaît sur une nouvelle facture.
 3. Lancez une sauvegarde avec **Sauvegarder maintenant**.

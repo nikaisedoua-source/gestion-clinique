@@ -20,6 +20,10 @@ WEB = ROOT / 'static'
 PORT = int(os.getenv('CLINIC_PORT', '8765'))
 # Mode essai : connexion en un clic par profil, réservé à une base d'essai (nom contenant « essai »).
 DEMO = os.getenv('CLINIC_DEMO') == '1'
+# Site d'essai public : hébergeur qui termine l'HTTPS devant l'application (Render…). N'est permis
+# qu'en mode essai sur une base d'essai ; l'administration y est en lecture seule.
+PUBLIC = os.getenv('CLINIC_PUBLIC_ESSAI') == '1'
+ESSAI_CODE = os.getenv('CLINIC_ESSAI_CODE', '')  # code d'accès facultatif, communiqué aux testeurs
 BACKUP_DIR = Path(os.getenv('CLINIC_BACKUP_DIR') or ROOT / 'sauvegardes')
 BACKUP_HOURS = float(os.getenv('CLINIC_BACKUP_HOURS', '6'))
 BACKUP_KEEP = int(os.getenv('CLINIC_BACKUP_KEEP', '60'))
@@ -195,6 +199,13 @@ def session_for(handler):
             return row
     except Exception:
         return None
+
+
+def client_ip(h):
+    if PUBLIC:  # derrière le relais de l'hébergeur, l'adresse du visiteur est dans X-Forwarded-For
+        fwd = h.headers.get('X-Forwarded-For', '').split(',')[0].strip()
+        if fwd: return fwd
+    return h.client_address[0]
 
 
 def same_origin(h):
@@ -501,7 +512,7 @@ class H(SimpleHTTPRequestHandler):
             if not DEMO: return self.js({'demo': False})
             with db() as c:
                 rows = c.execute('SELECT username, full_name, role FROM users WHERE active=1 ORDER BY created_at').fetchall()
-            return self.js({'demo': True, 'accounts': [dict(r) for r in rows]})
+            return self.js({'demo': True, 'public': PUBLIC, 'code': bool(ESSAI_CODE), 'accounts': [dict(r) for r in rows]})
         if path == '/api/me':
             s = session_for(self)
             if not s: return self.err('Connexion requise', 401)
@@ -789,6 +800,8 @@ class H(SimpleHTTPRequestHandler):
         }
         fn = routes.get(self.path)
         if not fn: return self.err('Route inconnue', 404)
+        if PUBLIC and self.path.startswith('/api/admin/'):
+            return self.err("Administration en lecture seule sur le site d'essai public", 403)
         try:
             return fn(s, d)
         except ValueError as e:
@@ -796,13 +809,14 @@ class H(SimpleHTTPRequestHandler):
 
     def login(self, d):
         if not same_origin(self): return self.err('Origine refusée', 403)
-        ip = self.client_address[0]; t = datetime.datetime.now().timestamp()
+        ip = client_ip(self); t = datetime.datetime.now().timestamp()
         with FAIL_LOCK:
             count, until = LOGIN_FAILS.get(ip, (0, 0))
             if until > t: return self.err('Trop de tentatives; réessayez plus tard.', 429)
         username = str(d.get('username', '')).strip().lower(); pw = str(d.get('password', ''))
         with db() as c: u = c.execute('SELECT * FROM users WHERE username=? AND active=1', (username,)).fetchone()
-        if not u or not ((DEMO and d.get('demo') is True) or password_ok(pw, u['password_hash'])):
+        demo_ok = DEMO and d.get('demo') is True and (not ESSAI_CODE or hmac.compare_digest(str(d.get('code', '')), ESSAI_CODE))
+        if not u or not (demo_ok or password_ok(pw, u['password_hash'])):
             with FAIL_LOCK:
                 count, until = LOGIN_FAILS.get(ip, (0, 0)); count += 1
                 LOGIN_FAILS[ip] = (0, t + 900) if count >= 5 else (count, 0)
@@ -1253,13 +1267,15 @@ def main():
         with db() as c: ok = c.execute('PRAGMA quick_check').fetchone()[0]
         if ok != 'ok':
             raise SystemExit(f'Base endommagée ({ok}). Arrêtez-vous et restaurez la dernière sauvegarde de {BACKUP_DIR} (voir README).')
+    if PUBLIC and not DEMO:
+        raise SystemExit('Site public refusé : il ne fonctionne qu\'en mode essai (CLINIC_DEMO=1).')
     if DEMO and 'essai' not in DB.name.lower():
         raise SystemExit('Mode essai refusé : il ne fonctionne que sur une base d\'essai (fichier dont le nom contient « essai »).')
     init()
     host = os.getenv('CLINIC_HOST', '127.0.0.1'); cert = os.getenv('CLINIC_TLS_CERT'); key = os.getenv('CLINIC_TLS_KEY'); tls = bool(cert and key)
-    if host not in ('127.0.0.1', 'localhost', '::1') and not tls:
+    if host not in ('127.0.0.1', 'localhost', '::1') and not tls and not PUBLIC:
         raise SystemExit('Refus de démarrer sur le réseau sans TLS. Configurez CLINIC_TLS_CERT et CLINIC_TLS_KEY.')
-    s = ThreadingHTTPServer((host, PORT), H); s.is_tls = tls
+    s = ThreadingHTTPServer((host, PORT), H); s.is_tls = tls or PUBLIC  # en public, le navigateur voit https://
     if tls:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.minimum_version = ssl.TLSVersion.TLSv1_2; ctx.load_cert_chain(cert, key)
         s.socket = ctx.wrap_socket(s.socket, server_side=True)
