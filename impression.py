@@ -170,28 +170,55 @@ def prescription(rx, p, clinic, allergies, weight):
 
 # ---------------------------------------------------------------- Reçu de caisse
 def invoice(inv, p, payments, names, clinic):
+    """Reçu de paiement (ou facture tant que rien n'est payé), format A5.
+    Pensé pour rassurer le patient : statut lisible d'un coup d'œil, part prise en
+    charge détaillée, mode et référence du paiement, montant en lettres, bande de sécurité."""
     items = json.loads(inv['items'])
+    covered = inv['total'] - inv['patient_share']
+    remaining = max(inv['patient_share'] - inv['paid'], 0)
+    cancelled = inv['status'] == 'Annulée'
+    paid_full = not cancelled and inv['paid'] and not remaining
+    kind = 'void' if cancelled else 'paid' if paid_full else 'part' if inv['paid'] else 'due'
+    seal = {'void': ('ANNULÉ', 'Document sans valeur'), 'paid': ('PAYÉ', 'Merci'),
+            'part': ('ACOMPTE', 'Solde à régler'), 'due': ('À RÉGLER', 'En attente')}[kind]
+    title = 'Reçu de paiement' if inv['paid'] else 'Facture'
     rows = ''.join(f'<tr><td>{e(x["label"])}</td><td class="num">{e(x["qty"])}</td><td class="num">{e(money(x["price"]))}</td>'
                    f'<td class="num">{e(money(x["price"] * x["qty"]))}</td></tr>' for x in items)
-    covered = inv['total'] - inv['patient_share']
-    pay_rows = ''.join(f'<tr><td>{e(fmt_dt(x["created_at"]))}</td><td>{e(x["method"])}{" · " + e(x["reference"]) if x["reference"] else ""}</td>'
-                       f'<td>{e(names.get(x["cashier_id"], ""))}</td><td class="num">{e(money(x["amount"]))}</td></tr>' for x in payments)
-    remaining = max(inv['patient_share'] - inv['paid'], 0)
-    stamp = {'Payée': 'PAYÉ', 'Annulée': 'ANNULÉE'}.get(inv['status'], '')
-    page = f'''<section class="page a5">
-{header(clinic, 'Reçu de caisse' if inv['paid'] else 'Facture')}
-{f'<div class="stamp {"void" if inv["status"] == "Annulée" else ""}">{stamp}</div>' if stamp else ''}
-<table class="ident"><tr><td><b>N° :</b> {inv["invoice_no"]:06d}</td><td><b>Date :</b> {e(fmt_dt(inv["created_at"]))}</td></tr>
-<tr><td><b>Patient :</b> {e(full_name(p))}</td><td><b>N° dossier :</b> {e(p["record_no"])}</td></tr></table>
-<table class="res"><thead><tr><th>Désignation</th><th>Qté</th><th>Prix unitaire</th><th>Montant</th></tr></thead><tbody>{rows}</tbody>
-<tfoot><tr><th colspan="3">Total</th><th class="num">{e(money(inv["total"]))}</th></tr>
-{f'<tr><td colspan="3">Prise en charge {e(inv["coverage_label"])} ({inv["coverage_pct"]} %)</td><td class="num">− {e(money(covered))}</td></tr>' if covered else ''}
-<tr><th colspan="3">Net à payer par le patient</th><th class="num">{e(money(inv["patient_share"]))}</th></tr></tfoot></table>
-<p class="lettres">Arrêté{'' if inv['paid'] else 'e'} {'le présent reçu' if inv['paid'] else 'la présente facture'} à la somme de <b>{e(ref.en_lettres(inv["patient_share"]))} francs CFA</b>.</p>
-{f'<h3>Paiements</h3><table class="res small"><tbody>{pay_rows}</tbody></table>' if payments else ''}
-<p class="due">{'Reste à payer : <b>' + e(money(remaining)) + '</b>' if remaining and inv['status'] != 'Annulée' else ''}</p>
-{f'<p class="provisoire">Annulée : {e(inv["cancel_reason"])}</p>' if inv['status'] == 'Annulée' else ''}
-<div class="sign"><u>La caisse</u><small>{e(names.get(inv["created_by"], ""))}</small></div>
-{footer(clinic)}
+    pays = ''.join(f'<li><span class="m">{e(x["method"])}</span><b>{e(money(x["amount"]))}</b>'
+                   f'<small>{e(fmt_dt(x["created_at"]))}{" · Réf. " + e(x["reference"]) if x["reference"] else ""}'
+                   f' · encaissé par {e(names.get(x["cashier_id"], "") or "la caisse")}</small></li>'
+                   for x in payments)
+    words_amount = inv['paid'] if inv['paid'] else inv['patient_share']
+    words = (f'Reçu la somme de <b>{e(ref.en_lettres(words_amount))} francs CFA</b>.' if inv['paid'] else
+             f'Arrêtée la présente facture à la somme de <b>{e(ref.en_lettres(words_amount))} francs CFA</b>.')
+    guilloche = ' · '.join([f'{clinic["name"].upper()} · REÇU N° {inv["invoice_no"]:06d}'] * 4)
+    page = f'''<section class="page a5 receipt rc-{kind}">
+<div class="rc-band" aria-hidden="true">{e(guilloche)}</div>
+<div class="rc-head"><img src="/logo.jpg" alt="Logo {e(clinic["name"])}">
+  <div><b>{e(clinic["name"])}</b><i>{e(clinic.get("slogan", ""))}</i><small>{e(clinic["agrement"])}</small></div></div>
+<div class="rc-title"><div><small>{e(title)}</small><h1>N° {inv["invoice_no"]:06d}</h1><span>Émis le {e(fmt_dt(inv["created_at"]))}</span></div>
+  <div class="rc-seal"><b>{e(seal[0])}</b><span>{e(seal[1])}</span></div></div>
+<div class="rc-who">
+  <div><span>Patient</span><b>{e(full_name(p))}</b></div>
+  <div><span>N° de dossier</span><b>{e(p["record_no"])}</b></div>
+  <div><span>Prise en charge</span><b>{e(inv["coverage_label"] or "Aucune")}{f" · {inv['coverage_pct']} %" if covered else ""}</b></div>
+  <div><span>Établi par</span><b>{e(names.get(inv["created_by"], "") or "La caisse")}</b></div></div>
+<table class="rc-lines"><thead><tr><th>Prestation</th><th class="num">Qté</th><th class="num">Prix unitaire</th><th class="num">Montant</th></tr></thead><tbody>{rows}</tbody></table>
+<div class="rc-bottom"><div class="rc-left">
+<p class="rc-words">{words}</p>
+{f'<ul class="rc-pay">{pays}</ul>' if payments else ''}
+{f'<p class="rc-cancel">Annulé : {e(inv["cancel_reason"])}</p>' if cancelled else ''}
+</div>
+<div class="rc-sum">
+  <div><span>Total des prestations</span><b>{e(money(inv["total"]))}</b></div>
+  {f'<div class="cov"><span>Part {e(inv["coverage_label"])} ({inv["coverage_pct"]} %)</span><b>− {e(money(covered))}</b></div>' if covered else ''}
+  <div class="net"><span>Part du patient</span><b>{e(money(inv["patient_share"]))}</b></div>
+  {f'<div class="got"><span>Montant reçu</span><b>{e(money(inv["paid"]))}</b></div>' if inv["paid"] else ''}
+  {f'<div class="left"><span>Reste à payer</span><b>{e(money(remaining))}</b></div>' if remaining and not cancelled else ''}
+</div></div>
+<div class="rc-foot">
+  <div class="rc-thanks"><b>Merci de votre confiance.</b> Conservez ce reçu : il justifie votre paiement et vous sera demandé pour toute réclamation ou prise en charge. <i>Nous vous souhaitons un prompt rétablissement.</i></div>
+  <div class="rc-sign"><span>Cachet et signature</span></div></div>
+<footer><b>{e(clinic["name"]).upper()}</b> · {e(clinic["contact"])}</footer>
 </section>'''
-    return document(f'Reçu {inv["invoice_no"]:06d} — {full_name(p)}', f'Reçu n° {inv["invoice_no"]:06d} · {inv["status"]}', [page])
+    return document(f'{title} {inv["invoice_no"]:06d} — {full_name(p)}', f'{title} n° {inv["invoice_no"]:06d} · {inv["status"]}', [page])

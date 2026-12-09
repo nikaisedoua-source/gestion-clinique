@@ -494,15 +494,256 @@ def _norm(s):
     return ''.join(c for c in unicodedata.normalize('NFD', str(s).lower()) if unicodedata.category(c) != 'Mn')
 
 
+# Noms commerciaux courants -> DCI : l'alerte allergie et le contrôle des doses
+# reconnaissent ainsi « Augmentin », « Bactrim »… Liste indicative, à compléter
+# par la pharmacie avec les spécialités réellement délivrées à la clinique.
+BRANDS = {
+    'augmentin': 'amoxicilline acide clavulanique', 'amoxiclav': 'amoxicilline acide clavulanique',
+    'clamoxyl': 'amoxicilline', 'hiconcil': 'amoxicilline', 'amoxil': 'amoxicilline', 'flemoxin': 'amoxicilline',
+    'totapen': 'ampicilline', 'extencilline': 'benzathine benzylpenicilline', 'oracilline': 'phenoxymethylpenicilline',
+    'orbenine': 'cloxacilline', 'bristopen': 'oxacilline',
+    'rocephine': 'ceftriaxone', 'oroken': 'cefixime', 'zinnat': 'cefuroxime', 'keforal': 'cefalexine',
+    'bactrim': 'cotrimoxazole', 'eusaprim': 'cotrimoxazole', 'fansidar': 'sulfadoxine pyrimethamine',
+    'advil': 'ibuprofene', 'nurofen': 'ibuprofene', 'brufen': 'ibuprofene', 'voltarene': 'diclofenac', 'profenid': 'ketoprofene',
+    'aspegic': 'acetylsalicylique', 'kardegic': 'acetylsalicylique',
+    'doliprane': 'paracetamol', 'efferalgan': 'paracetamol', 'dafalgan': 'paracetamol', 'perfalgan': 'paracetamol',
+    'panadol': 'paracetamol',
+    'coartem': 'artemether lumefantrine', 'lonart': 'artemether lumefantrine', 'coarsucam': 'artesunate amodiaquine',
+    'asaq': 'artesunate amodiaquine', 'quinimax': 'quinine',
+    'flagyl': 'metronidazole', 'fasigyne': 'tinidazole', 'secnol': 'secnidazole',
+    'ciflox': 'ciprofloxacine', 'tavanic': 'levofloxacine', 'oflocet': 'ofloxacine',
+    'zithromax': 'azithromycine', 'erythrocine': 'erythromycine', 'zeclar': 'clarithromycine',
+    'vibramycine': 'doxycycline', 'primperan': 'metoclopramide', 'zentel': 'albendazole', 'vermox': 'mebendazole',
+}
+
+
+def drug_key(drug):
+    """Texte normalisé du médicament, complété par la DCI des noms commerciaux reconnus."""
+    d = _norm(drug)
+    return ' '.join([d, *(dci for brand, dci in BRANDS.items() if re.search(r'\b' + brand, d))])
+
+
+# Molécules connues de l'application (pour signaler un médicament non reconnu chez un patient allergique)
+KNOWN = sorted({_n for keys in ALLERGY_CLASSES.values() for _n in map(lambda k: _norm(k), keys) if len(_n) >= 5}
+               | {w for dci in BRANDS.values() for w in dci.split() if len(w) >= 5}
+               | {w for d in DRUGS for w in re.findall(r'[a-z]{5,}', _norm(re.split(r'\d', d)[0]))
+                  if w not in ('acide', 'orale', 'injectable', 'sirop', 'serum', 'glucose', 'lactate', 'humaine', 'creme')})
+
+
+def known_drug(drug):
+    k = drug_key(drug)
+    return any(w in k for w in KNOWN)
+
+
 def allergy_conflicts(drug, allergies):
-    """Allergies (substances) en conflit avec un médicament prescrit."""
-    d = _norm(drug); hits = []
+    """Allergies (substances) en conflit avec un médicament prescrit (DCI ou nom commercial)."""
+    d = drug_key(drug); hits = []
     for a in allergies:
         sub = a['substance']; keys = ALLERGY_CLASSES.get(sub, ())
         words = [_norm(k) for k in keys] or [_norm(sub)]
         if any(w and w in d for w in words if len(w) >= 3):
             hits.append(sub)
     return hits
+
+
+# ---------------------------------------------------------------------------
+# Contrôle des doses (surtout pédiatriques)
+# ---------------------------------------------------------------------------
+# Seuils d'ALERTE indicatifs, inspirés des posologies usuelles (OMS, PCIME,
+# PNLP) : À FAIRE VALIDER par un médecin et le pharmacien avant usage réel.
+# mg/kg : par prise (dose_kg) et par jour (day_kg) ; plafonds absolus en mg
+# (dose_max, day_max). Une marge de 10 % absorbe l'arrondi aux comprimés/ml.
+TOLERANCE = 1.10
+DOSING = [
+    {'key': 'paracetamol', 'label': 'Paracétamol', 'hint_kg': 15, 'per_day': 4, 'dose_kg': 17, 'day_kg': 60, 'dose_max': 1000, 'day_max': 4000},
+    {'key': 'ibuprofene', 'label': 'Ibuprofène', 'hint_kg': 10, 'per_day': 3, 'dose_kg': 10, 'day_kg': 30, 'dose_max': 800, 'day_max': 2400,
+     'min_age': 0.25, 'age_text': "Ibuprofène déconseillé avant 3 mois"},
+    {'key': 'acetylsalicylique|aspirine', 'label': 'Aspirine', 'dose_max': 1000, 'day_max': 4000,
+     'min_age': 16, 'age_text': "Aspirine contre-indiquée avant 16 ans (syndrome de Reye) sauf indication spécialisée"},
+    {'key': 'amoxicilline', 'label': 'Amoxicilline', 'hint_kg': 40, 'per_day': 2, 'day_kg': 100, 'day_max': 3000,
+     'hint_more': "soit 80 mg/kg/j, jusqu'à 100 mg/kg/j"},
+    {'key': 'cotrimoxazole|sulfamethoxazole', 'label': 'Cotrimoxazole', 'hint_kg': 24, 'per_day': 2, 'day_kg': 60, 'day_max': 1920,
+     'hint_more': 'soit 4 mg/kg de triméthoprime par prise'},
+    {'key': 'metronidazole', 'label': 'Métronidazole', 'hint_kg': 10, 'per_day': 3, 'day_kg': 50, 'dose_max': 2000, 'day_max': 2250},
+    {'key': 'ceftriaxone', 'label': 'Ceftriaxone', 'hint_kg': 50, 'per_day': 1, 'day_kg': 100, 'day_max': 4000,
+     'hint_more': "jusqu'à 100 mg/kg/j dans les infections sévères"},
+    {'key': 'azithromycine', 'label': 'Azithromycine', 'hint_kg': 10, 'per_day': 1, 'day_kg': 20, 'day_max': 2000, 'hint_more': 'pendant 3 jours'},
+    {'key': 'quinine', 'label': 'Quinine', 'hint_kg': 10, 'per_day': 3, 'dose_kg': 10, 'day_kg': 30, 'dose_max': 600, 'day_max': 1800,
+     'hint_more': 'toutes les 8 heures'},
+    {'key': 'artesunate', 'only': 'inj', 'label': 'Artésunate injectable', 'dose_kg': 3, 'hint_text': 'artesunate'},
+    {'key': 'artemether', 'label': 'Artéméther + Luméfantrine', 'bands': ((5, 1), (15, 2), (25, 3), (35, 4)), 'per_day': 2},
+    {'key': 'doxycycline', 'label': 'Doxycycline', 'day_max': 200, 'min_age': 8, 'age_text': 'Doxycycline contre-indiquée avant 8 ans (coloration des dents)'},
+    {'key': 'ciprofloxacine|levofloxacine|ofloxacine', 'label': 'Fluoroquinolone', 'dose_max': 750, 'day_max': 1500,
+     'min_age': 15, 'age_level': 'warn', 'age_text': "Fluoroquinolone déconseillée chez l'enfant en croissance sauf nécessité"},
+    {'key': 'metoclopramide', 'label': 'Métoclopramide', 'day_kg': 0.5, 'dose_max': 10, 'day_max': 30,
+     'min_age': 1, 'age_text': 'Métoclopramide contre-indiqué avant 1 an'},
+]
+_SPOON = (('cuillere a soupe', 15), ('c a s', 15), ('cas', 15), ('cuillere a cafe', 5), ('c a c', 5), ('cac', 5),
+          ('cuillere', 5), ('mesure', 5))
+
+
+def _clean(text):
+    t = _norm(text).replace('×', 'x').replace('½', '0.5').replace('¼', '0.25').replace('¾', '0.75')
+    t = re.sub(r'(\d),(\d)', r'\1.\2', t)
+    t = re.sub(r'\b1\s*/\s*2\b', '0.5', t); t = re.sub(r'\b1\s*/\s*4\b', '0.25', t); t = re.sub(r'\b3\s*/\s*4\b', '0.75', t)
+    return re.sub(r'[.](?!\d)', ' ', t)
+
+
+def strength(drug):
+    """Teneur lue dans le nom : ('ml', mg par ml) ou ('unit', mg par comprimé/gélule/flacon), sinon None."""
+    t = _clean(drug)
+    m = re.search(r'(\d+(?:\.\d+)?)\s*(mg|g)\s*/\s*(\d+(?:\.\d+)?)?\s*ml', t)
+    if m: return 'ml', float(m[1]) * (1000 if m[2] == 'g' else 1) / float(m[3] or 1)
+    if re.search(r'\d+\s*/\s*\d+', t): return None  # association (ex. 20/120 mg) : pas de teneur unique
+    m = re.search(r'(\d+(?:\.\d+)?)\s*(mg|g)\b', t)
+    if m: return 'unit', float(m[1]) * (1000 if m[2] == 'g' else 1)
+    m = re.search(r'\b(\d{2,4})\b', t)
+    if m and not re.search(r'\b(ui|mui|%)', t) and float(m[1]) >= 50: return 'unit', float(m[1])
+    return None
+
+
+def parse_dosage(text):
+    """Lit « 1 cp × 3/jour », « 5 ml 3 fois par jour », « 1-0-1 », « 250 mg toutes les 8 h »…
+    Renvoie (quantité par prise, unité 'mg' | 'ml' | 'unit', prises par jour) ; None quand illisible."""
+    t = _clean(text)
+    qty = unit = per_day = None
+    m = re.search(r'\b(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?\b', t)
+    if m:
+        parts = [float(x) for x in m.groups() if x is not None]
+        qty, per_day = max(parts), sum(1 for x in parts if x)
+        unit = 'ml' if re.search(r'\bml\b', t) else 'unit'
+        if parts.count(qty) != per_day: per_day = sum(parts) / qty  # prises inégales : total ramené à la plus forte
+        return qty, unit, per_day
+    m = re.search(r'(\d+(?:\.\d+)?)\s*(mg|g|ml|cuilleres?(?:[\s-]*(?:a\s*soupe|a\s*cafe|mesures?))?|mesures?|c a s|c a c|cas|cac|'
+                  r'cp|comprimes?|gel(?:ules?)?|sachets?|amp(?:oules?)?|flacons?|inj(?:ections?)?|suppositoires?|supp|doses?|pipettes?)\b', t)
+    if not m: return None
+    qty, u = float(m[1]), m[2]
+    if u == 'mg': unit = 'mg'
+    elif u == 'g': qty, unit = qty * 1000, 'mg'
+    elif u == 'ml': unit = 'ml'
+    elif u.startswith(('cuiller', 'mesure', 'c a', 'cas', 'cac')):
+        unit = 'ml'; qty *= next(v for k, v in _SPOON if k in u)
+    else: unit = 'unit'
+    for pat in (r'(?:x|fois)\s*(\d+)\s*(?:/|par|fois\s*par)\s*(?:j|jour|24)', r'(\d+)\s*(?:fois|prises?)\s*(?:/|par)\s*(?:j\b|jour)',
+                r'\bx\s*(\d+)\b(?!\s*(?:jours?|j\b|semaines?|mois))'):
+        f = re.search(pat, t)
+        if f: per_day = float(f[1]); break
+    if per_day is None:
+        f = re.search(r'(?:toutes\s+les|/)\s*(\d+)\s*h\b', t)
+        if f and float(f[1]) > 0: per_day = 24 / float(f[1])
+        elif re.search(r'matin\W+midi\W+(?:et\s+)?soir', t): per_day = 3
+        elif re.search(r'matin\s+et\s+soir', t): per_day = 2
+        elif re.search(r'(?:/|par)\s*(?:j\b|jour)|\ble matin\b|\ble soir\b|au coucher|unique|une fois', t): per_day = 1
+    return (qty, unit, per_day) if per_day else (qty, unit, None)
+
+
+def _mg(n):
+    return f'{n:,.0f}'.replace(',', ' ') if n >= 10 else f'{n:.2g}'.replace('.', ',')
+
+
+def _amount(mg, st):
+    """Conversion d'une dose en mg vers la forme prescrite (ml de sirop, nombre de comprimés)."""
+    if not st: return ''
+    kind, per = st
+    if kind == 'ml': return f' = {round(mg / per * 2) / 2:g} ml'.replace('.', ',')
+    n = round(mg / per * 4) / 4
+    if n < 0.5: return ' (forme sirop ou dosage enfant préférable)'
+    return f' ≈ {n:g} unité(s) de {_mg(per)} mg'.replace('.', ',')
+
+
+def dose_check(drug, dosage, weight=None, age=None):
+    """Contrôle d'une ligne d'ordonnance. Renvoie (alertes [{level, text}], conseil de dose ou '').
+    level 'high' : bloquant sans motif tracé ; 'warn' : signalé."""
+    key = drug_key(drug)
+    rule = next((r for r in DOSING if re.search(r['key'], key) and (not r.get('only') or r['only'] in key)), None)
+    if not rule: return [], ''
+    out = []; hint = ''
+    add = lambda level, text: out.append({'level': level, 'text': text})
+    child = (age is not None and age < 15) or (weight is not None and weight < 40)
+    if rule.get('min_age') and age is not None and age < rule['min_age']:
+        add(rule.get('age_level', 'high'), rule['age_text'])
+    st = strength(drug); dose = parse_dosage(dosage)
+    # Conseil de dose (enfants)
+    if weight and child:
+        if rule.get('bands'):
+            n = next((c for lim, c in reversed(rule['bands']) if weight >= lim), 0)
+            hint = f'Pour {weight:g} kg : {n} cp de 20/120 mg × 2/jour pendant 3 jours (6 prises)' if n else ''
+        elif rule.get('hint_text') == 'artesunate':
+            mgkg = 3 if weight < 20 else 2.4
+            hint = f'Pour {weight:g} kg : {_mg(mgkg * weight)} mg par injection ({mgkg:g} mg/kg) à H0, H12, H24 puis toutes les 24 h'
+        elif rule.get('hint_kg'):
+            mg = rule['hint_kg'] * weight
+            caps = [c for c in (rule.get('dose_max'), rule.get('day_max') and rule['day_max'] / rule['per_day']) if c]
+            mg = min([mg, *caps])
+            hint = (f'Pour {weight:g} kg : {_mg(mg)} mg par prise ({rule["hint_kg"]:g} mg/kg){_amount(mg, st)}, '
+                    f'{rule["per_day"]} fois par jour' + (f' ; {rule["hint_more"]}' if rule.get('hint_more') else ''))
+    # Artéméther-luméfantrine : nombre de comprimés selon la tranche de poids (PNLP / OMS)
+    if rule.get('bands'):
+        if weight is None: return out, hint
+        if weight < 5:
+            add('high', 'Artéméther-luméfantrine : non recommandé sous 5 kg, avis médical nécessaire'); return out, hint
+        if not dose or dose[1] != 'unit': return out, hint
+        m = re.search(r'(\d+)\s*/\s*(\d+)', _clean(drug)); factor = float(m[1]) / 20 if m and float(m[1]) else 1
+        expected = next(c for lim, c in reversed(rule['bands']) if weight >= lim) / factor
+        if dose[0] > expected: add('high', f'Surdosage : {dose[0]:g} cp par prise au lieu de {expected:g} pour {weight:g} kg')
+        elif dose[0] < expected: add('high', f"Sous-dosage : {dose[0]:g} cp par prise au lieu de {expected:g} pour {weight:g} kg (risque d'échec et de résistance)")
+        if dose[2] and dose[2] > 2: add('high', f'{dose[2]:g} prises par jour au lieu de 2')
+        return out, hint
+    # Dose en mg par prise et par jour
+    if not dose:
+        if child: add('warn', 'Posologie non interprétable : dose non vérifiée (écrire par ex. « 5 ml × 3/jour »)')
+        return out, hint
+    qty, unit, per_day = dose
+    mg = qty if unit == 'mg' else qty * st[1] if st and st[0] == unit else None
+    if mg is None:
+        if child: add('warn', 'Teneur du médicament inconnue : préciser le dosage (ex. « sirop 120 mg/5 ml ») pour vérifier la dose')
+        return out, hint
+    day = mg * per_day if per_day else None
+    def over(value, limit, text):
+        if limit and value is not None and value > limit * TOLERANCE: add('high', text); return True
+    if weight:
+        over(mg, rule.get('dose_kg') and rule['dose_kg'] * weight,
+             f'Surdosage : {_mg(mg)} mg par prise = {mg / weight:.1f} mg/kg (maximum {rule.get("dose_kg", 0):g} mg/kg)'.replace('.', ','))
+        over(day, rule.get('day_kg') and rule['day_kg'] * weight,
+             f'Surdosage : {_mg(day or 0)} mg par jour = {(day or 0) / weight:.0f} mg/kg/j (maximum {rule.get("day_kg", 0):g} mg/kg/j)')
+    over(mg, rule.get('dose_max'), f'Dose par prise {_mg(mg)} mg supérieure au maximum de {_mg(rule.get("dose_max") or 0)} mg')
+    over(day, rule.get('day_max'), f'Dose journalière {_mg(day or 0)} mg supérieure au maximum de {_mg(rule.get("day_max") or 0)} mg')
+    if per_day is None and child: add('warn', 'Nombre de prises par jour non précisé : dose journalière non vérifiée')
+    return out, hint
+
+
+def rx_check(items, allergies, weight=None, age=None):
+    """Contrôle complet d'une ordonnance : allergies, doses, poids manquant.
+    Renvoie {conflicts, alerts: [{line, drug, level, text}], hints: {line: texte}, blocking}."""
+    conflicts, alerts, hints = [], [], {}
+    for i, x in enumerate(items):
+        if hits := allergy_conflicts(x['drug'], allergies):
+            conflicts.append({'drug': x['drug'], 'allergies': hits})
+        elif allergies and not known_drug(x['drug']):
+            alerts.append({'line': i, 'drug': x['drug'], 'level': 'warn',
+                           'text': 'Médicament non reconnu : vérifiez vous-même qu\'il ne contient pas ' + ', '.join(a['substance'] for a in allergies)})
+        found, hint = dose_check(x['drug'], x.get('dosage', ''), weight, age)
+        alerts += [{'line': i, 'drug': x['drug'], **a} for a in found]
+        if hint: hints[i] = hint
+    if weight is None and items:
+        if age is not None and age < 15:
+            label = f'{int(age * 12)} mois' if age < 2 else f'{int(age)} ans'
+            alerts.insert(0, {'line': None, 'drug': '', 'level': 'high', 'text': f'Poids obligatoire chez un enfant de {label} pour vérifier les doses'})
+        elif age is None:
+            alerts.insert(0, {'line': None, 'drug': '', 'level': 'warn', 'text': 'Âge et poids inconnus : doses non vérifiées'})
+    return {'conflicts': conflicts, 'alerts': alerts, 'hints': hints,
+            'blocking': bool(conflicts) or any(a['level'] == 'high' for a in alerts)}
+
+
+# ---------------------------------------------------------------------------
+# Tri des patients présents par gravité (et non plus par heure d'arrivée)
+# ---------------------------------------------------------------------------
+def triage(alerts, critical_count=0, urgent_lab=False, age=None):
+    """Score de priorité : alerte forte = 3, alerte = 1, valeur critique non prise en compte = 3,
+    analyse urgente = 2, +1 si enfant de moins de 5 ans déjà en alerte."""
+    score = sum(3 if a['level'] == 'high' else 1 for a in alerts) + 3 * (critical_count or 0) + (2 if urgent_lab else 0)
+    if score and age is not None and age < 5: score += 1
+    return {'score': score, 'level': 'Urgent' if score >= 3 else 'Prioritaire' if score else 'Standard'}
 
 
 # ---------------------------------------------------------------------------

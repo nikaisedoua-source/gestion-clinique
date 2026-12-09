@@ -39,17 +39,17 @@ const can = roles => roles.includes(state.me?.role);
 let inflight = 0;
 function busy(delta) { inflight = Math.max(0, inflight + delta); document.body.classList.toggle('busy', inflight > 0); }
 
-async function api(url, data, attempt = 0) {
+async function api(url, data, attempt = 0, quiet = false) {
   const headers = { 'Content-Type': 'application/json' };
   if (data && url !== '/api/login') headers['X-CSRF-Token'] = state.me?.csrf || '';
   let r;
-  if (data) busy(1);
+  if (data && !quiet) busy(1);
   try {
     r = await fetch(url, data ? { method: 'POST', headers, body: JSON.stringify(data) } : { headers, cache: 'no-store' });
   } catch (e) {
     if (!data && attempt < 2) { await new Promise(ok => setTimeout(ok, 700 * (attempt + 1))); return api(url, data, attempt + 1); }
     throw Error(data ? 'Serveur injoignable : rien n\'a été enregistré. Vérifiez le réseau puis réessayez.' : 'Serveur injoignable. Vérifiez le réseau.');
-  } finally { if (data) busy(-1); }
+  } finally { if (data && !quiet) busy(-1); }
   if (r.status === 503 && !data && attempt < 2) { await new Promise(ok => setTimeout(ok, 600)); return api(url, data, attempt + 1); }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && url !== '/api/login') { showLogin('Session expirée. Reconnectez-vous.'); throw Error('Session expirée.'); }
@@ -79,6 +79,14 @@ function waited(iso) {
 function dateFr(iso) { return iso ? iso.slice(0, 10).split('-').reverse().join('/') : ''; }
 function today() { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
 const money = n => Number(n || 0).toLocaleString('fr-FR') + ' F';
+const ICONS = {
+  consult: '<path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v3a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="12" r="2"/>',
+  rx: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  lab: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/>',
+  bill: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>',
+};
+const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
+const actTile = (id, k, title, sub) => `<button id="${id}" class="act act-${k}"><span class="act-ic">${icon(k)}</span><span><b>${esc(title)}</b><small>${esc(sub)}</small></span></button>`;
 const fullName = p => [p.last_name, p.first_name, p.middle_name].filter(Boolean).join(' ');
 const initials = (...parts) => parts.filter(Boolean).map(x => String(x).trim()[0] || '').join('').slice(0, 2).toUpperCase();
 const avatar = (p, cls = '') => `<span class="avatar ${cls} sex-${esc(p.sex || 'X')}" aria-hidden="true">${esc(initials(p.last_name, p.first_name))}</span>`;
@@ -213,14 +221,20 @@ async function loadBoard() {
     ].join('');
     const cash = r.to_bill == null ? '' : (r.to_bill ? `<span class="due">À facturer ${esc(money(r.to_bill))}</span>` : '') +
       (r.due ? `<span class="due">Reste dû ${esc(money(r.due))}</span>` : '') || (r.to_bill === 0 ? '<span class="paid">Réglé</span>' : '');
-    return `<tr data-pid="${esc(r.patient_id)}" class="${r.critical ? 'crit-row' : ''}">
-      <td class="n">${esc(r.n)}</td>
+    const tri = r.triage || { level: 'Standard' };
+    return `<tr data-pid="${esc(r.patient_id)}" class="tri-${esc(tri.level.toLowerCase())} ${r.critical ? 'crit-row' : ''}">
+      <td class="n"><span class="tri-pill" title="Priorité ${esc(tri.level)} · arrivé n° ${esc(r.n)}">${esc(tri.level === 'Standard' ? r.n : tri.level)}</span></td>
       <td><b>${esc(fullName(p))}</b><small>${esc(p.record_no)} · ${esc(p.sex || '—')} · ${r.age != null ? esc(r.age) + ' ans' : 'âge ?'}${r.reason ? ' · ' + esc(r.reason) : ''}</small></td>
       <td>${esc(hour(r.since))}<small>depuis ${esc(waited(r.since))}</small></td>
       <td><span class="step ${STEP_CLASS[r.step] || ''}">${esc(r.step)}</span>${r.urgent ? tag('URGENT', 'high') : ''}</td>
       <td class="alerts">${alerts || '<span class="hint">—</span>'}</td>
       <td>${cash}</td></tr>`;
   }).join('') : '<tr><td colspan="6" class="empty">Aucune visite ouverte. Ouvrez une visite depuis le dossier du patient.</td></tr>';
+  const urgent = rows.filter(r => r.triage?.level === 'Urgent').map(r => r.visit_id);
+  if (state.seenUrgent) urgent.filter(v => !state.seenUrgent.has(v)).forEach(v => {
+    const r = rows.find(x => x.visit_id === v); toast(`Patient en priorité URGENTE : ${fullName(r.patient)}`, 'err');
+  });
+  state.seenUrgent = new Set(urgent);
   $$('#boardRows tr[data-pid]').forEach(tr => tr.onclick = async () => { await showView('dossiers'); await openPatient(tr.dataset.pid); });
 }
 
@@ -359,15 +373,19 @@ function renderPatient(d) {
     ${allergyBanner(d)}
     ${chips ? `<div class="chips-line">${chips}</div>` : ''}
     <div class="toolbar">
-      ${can(FRONT) && !visitOpen ? '<button id="btnVisit" class="ghost">＋ Ouvrir une visite</button>' : ''}
-      ${can(FRONT) && visitOpen ? '<button id="btnClose" class="ghost">Clôturer la visite</button>' : ''}
-      ${can(FRONT) ? '<button id="btnEdit" class="ghost">Modifier l\'identité</button>' : ''}
-      ${can(CARE) ? '<button id="btnAllergy" class="ghost">Allergies</button>' : ''}
-      ${can(CARE) ? '<button id="btnConsult">Fiche de consultation</button>' : ''}
-      ${can(CARE) ? '<button id="btnRx">Ordonnance</button>' : ''}
-      ${can(CARE) ? '<button id="btnLab">Demander des analyses</button>' : ''}
-      ${can(BILLING) ? '<button id="btnBill">Facturer</button>' : ''}
-      ${can(noteRoles) ? '<button id="btnNote" class="ghost">Note</button>' : ''}
+      <div class="act-main">
+        ${can(CARE) ? actTile('btnConsult', 'consult', 'Fiche de consultation', 'Constantes, examen, conduite') : ''}
+        ${can(CARE) ? actTile('btnRx', 'rx', 'Ordonnance', 'Doses vérifiées au poids') : ''}
+        ${can(CARE) ? actTile('btnLab', 'lab', 'Analyses', 'Demande au laboratoire') : ''}
+        ${can(BILLING) ? actTile('btnBill', 'bill', 'Facturer', 'Prestations et paiement') : ''}
+      </div>
+      <div class="act-more">
+        ${can(FRONT) && !visitOpen ? '<button id="btnVisit" class="small">＋ Ouvrir une visite</button>' : ''}
+        ${can(CARE) ? '<button id="btnAllergy" class="small ghost">Allergies</button>' : ''}
+        ${can(noteRoles) ? '<button id="btnNote" class="small ghost">Note</button>' : ''}
+        ${can(FRONT) ? '<button id="btnEdit" class="small ghost">Modifier l\'identité</button>' : ''}
+        ${can(FRONT) && visitOpen ? '<button id="btnClose" class="small ghost">Clôturer la visite</button>' : ''}
+      </div>
     </div>
     ${visitOpen ? '' : '<p class="hint">Aucune visite ouverte : les nouvelles entrées seront classées « Hors visite ».</p>'}
     ${can(CARE) ? vitalsTrend(d.consultations) : ''}
@@ -527,31 +545,61 @@ const DOSAGES = ['1 cp × 3/jour', '1 cp × 2/jour', '1 cp/jour', '2 cp × 2/jou
 const DURATIONS = ['1 jour', '3 jours', '5 jours', '7 jours', '10 jours', '14 jours', '1 mois', '3 mois'];
 document.body.insertAdjacentHTML('beforeend', `<datalist id="dosageList">${DOSAGES.map(x => `<option value="${esc(x)}">`).join('')}</datalist><datalist id="durationList">${DURATIONS.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`);
 function rxLine() {
-  const tr = document.createElement('tr');
-  tr.innerHTML = `<td><input name="drug" list="drugList" placeholder="Médicament (DCI, dosage, forme)"></td><td><input name="dosage" list="dosageList" placeholder="Ex. 1 cp × 3/jour"></td>
+  const tr = document.createElement('tr'); tr.className = 'rx-line';
+  tr.innerHTML = `<td><input name="drug" list="drugList" placeholder="Médicament (DCI ou nom commercial, dosage, forme)"></td><td><input name="dosage" list="dosageList" placeholder="Ex. 1 cp × 3/jour"></td>
     <td><input name="duration" list="durationList" placeholder="Ex. 5 jours"></td><td><input name="quantity" placeholder="Ex. 1 boîte"></td><td><button type="button" class="small ghost" title="Retirer">×</button></td>`;
-  $('button', tr).onclick = () => tr.remove();
-  $('#rxLines').append(tr); return tr;
+  const note = document.createElement('tr'); note.className = 'rx-note'; note.hidden = true; note.innerHTML = '<td colspan="5"></td>';
+  tr.note = note;
+  $('button', tr).onclick = () => { tr.remove(); note.remove(); rxCheckSoon(); };
+  $('#rxLines').append(tr, note); return tr;
+}
+const rxItems = () => $$('#rxLines tr.rx-line').map(tr => ({ tr, ...Object.fromEntries($$('input', tr).map(i => [i.name, i.value.trim()])) })).filter(x => x.drug);
+let rxTimer, rxSeq = 0;
+function rxCheckSoon() { clearTimeout(rxTimer); rxTimer = setTimeout(() => rxCheck().catch(() => {}), 450); }
+async function rxCheck() {
+  const lines = rxItems(), seq = ++rxSeq;
+  const r = await api('/api/prescriptions/check', { patient_id: state.active, weight: $('#rxForm').elements.weight.value, items: lines.map(({ tr, ...x }) => x) }, 0, true);
+  if (seq === rxSeq) renderRxCheck(r, lines);
+}
+// Sous chaque ligne : dose conseillée pour le poids, alertes allergie et dose, en direct pendant la saisie.
+function renderRxCheck(r, lines = rxItems()) {
+  $$('#rxLines tr.rx-note').forEach(n => { n.hidden = true; });
+  lines.forEach((l, i) => {
+    const parts = [
+      r.hints[i] ? `<span class="dose-hint"><b>Dose conseillée</b> ${esc(r.hints[i])}</span>` : '',
+      ...r.conflicts.filter(c => c.drug === l.drug).map(c => tag('Allergie : ' + c.allergies.join(', '), 'high')),
+      ...r.alerts.filter(x => x.line === i).map(x => tag(x.text, x.level))];
+    if (parts.join('')) { l.tr.note.hidden = false; $('td', l.tr.note).innerHTML = parts.join(''); }
+  });
+  $('#rxGeneral').innerHTML = r.alerts.filter(x => x.line == null).map(x => tag(x.text, x.level)).join('');
+  const w = $('#rxForm').elements.weight;
+  w.placeholder = r.weight && !w.value ? `${String(r.weight).replace('.', ',')} kg (consultation)` : 'Ex. 12,5';
 }
 $('#rxAdd').onclick = () => $('input', rxLine()).focus();
+$('#rxForm').addEventListener('input', e => { if (e.target.name !== 'override_reason') rxCheckSoon(); });
 function openRxDialog() {
   const form = $('#rxForm'); form.reset(); $('#rxLines').innerHTML = ''; rxLine(); rxLine();
   form.elements.prescriber.value = state.me.full_name || state.me.username;
-  $('#rxAllergies').innerHTML = allergyBanner(state.detail);
+  const last = state.detail.consultations.find(c => c.data.poids);
+  if (last && Date.now() - new Date(last.created_at) < 30 * 864e5) form.elements.weight.value = last.data.poids;
+  $('#rxAllergies').innerHTML = allergyBanner(state.detail); $('#rxGeneral').innerHTML = '';
   $('#rxConflict').hidden = true; $('#rxConflict').innerHTML = '';
-  $('#rxDialog').showModal();
+  $('#rxDialog').showModal(); rxCheck().catch(() => {});
 }
 $('#rxForm').onsubmit = async e => {
   e.preventDefault(); const form = e.target;
-  const items = $$('#rxLines tr').map(tr => Object.fromEntries($$('input', tr).map(i => [i.name, i.value.trim()]))).filter(x => x.drug);
+  const items = rxItems().map(({ tr, ...x }) => x);
   const override = form.elements.override_reason?.value.trim() || '';
   try {
-    const r = await api('/api/prescriptions', { patient_id: state.active, items, prescriber: form.elements.prescriber.value, notes: form.elements.notes.value, override_reason: override });
-    $('#rxDialog').close(); toast('Ordonnance enregistrée.'); openPrint('prescription', r.id); await refreshAll();
+    const r = await api('/api/prescriptions', { patient_id: state.active, items, weight: form.elements.weight.value, prescriber: form.elements.prescriber.value, notes: form.elements.notes.value, override_reason: override });
+    dirty.delete('rxDialog'); $('#rxDialog').close(); toast('Ordonnance enregistrée.'); openPrint('prescription', r.id); await refreshAll();
   } catch (x) {
-    if (x.status !== 409 || !x.body.conflicts) return fail(x);
+    if (x.status !== 409 || !('blocking' in x.body)) return fail(x);
+    renderRxCheck(x.body);
     const box = $('#rxConflict'); box.hidden = false;
-    box.innerHTML = `<b>⚠ ALERTE ALLERGIE</b>${x.body.conflicts.map(c => `<p>${esc(c.drug)} : le patient est allergique à <b>${esc(c.allergies.join(', '))}</b>.</p>`).join('')}
+    const lines = [...x.body.conflicts.map(c => `<p><b>${esc(c.drug)}</b> : le patient est allergique à <b>${esc(c.allergies.join(', '))}</b>.</p>`),
+      ...x.body.alerts.filter(y => y.level === 'high').map(y => `<p>${y.drug ? `<b>${esc(y.drug)}</b> : ` : ''}${esc(y.text)}</p>`)];
+    box.innerHTML = `<b>⚠ ALERTE DE SÉCURITÉ</b>${lines.join('')}
       <label>Pour prescrire quand même, indiquez le motif (tracé dans le journal)<textarea name="override_reason" rows="2" required></textarea></label>`;
     box.querySelector('textarea').focus();
   }

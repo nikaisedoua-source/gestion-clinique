@@ -105,6 +105,7 @@ CREATE INDEX IF NOT EXISTS patient_name ON patients(last_name,first_name);
         add_columns(c, 'lab_orders', {'priority': "TEXT DEFAULT 'Routine'", 'critical': 'INTEGER DEFAULT 0', 'critical_ack_by': 'TEXT',
                                       'critical_ack_at': 'TEXT', 'critical_ack_note': "TEXT DEFAULT ''", 'history': "TEXT DEFAULT '[]'",
                                       'cancel_reason': "TEXT DEFAULT ''", 'cancelled_by': 'TEXT', 'cancelled_at': 'TEXT'})
+        add_columns(c, 'prescriptions', {'weight': "TEXT DEFAULT ''", 'alerts': "TEXT DEFAULT '[]'"})
         c.execute('DELETE FROM sessions WHERE expires_at<=?', (now(),))
         if not c.execute('SELECT 1 FROM patients LIMIT 1').fetchone():
             for no, fn, mn, ln, dob, sex in [('DEMO-000001', 'Amina', 'Démo', 'Exemple', '1990-04-12', 'F'),
@@ -208,6 +209,21 @@ def age_of(birth_date, on=None):
         return d.year - b.year - ((d.month, d.day) < (b.month, b.day))
     except (TypeError, ValueError):
         return None
+
+
+def age_years(birth_date):
+    """Âge exact en années (fraction comprise), utile pour les nourrissons."""
+    try: return round((datetime.date.today() - datetime.date.fromisoformat(birth_date)).days / 365.25, 2)
+    except (TypeError, ValueError): return None
+
+
+def recent_weight(c, pid, days=30):
+    """Dernier poids noté en consultation dans les 30 derniers jours (kg), sinon None."""
+    since = (datetime.datetime.now() - datetime.timedelta(days=days)).isoformat(timespec='seconds')
+    for r in c.execute('SELECT data FROM consultations WHERE patient_id=? AND created_at>=? ORDER BY created_at DESC', (pid, since)):
+        w = ref.to_float(json.loads(r['data']).get('poids'))
+        if w and 0.3 <= w <= 300: return w
+    return None
 
 
 def txt(d, key, n=200):
@@ -588,13 +604,16 @@ class H(SimpleHTTPRequestHandler):
                         'age': age_of(v['birth_date']), 'urgent': any(o['priority'] == 'Urgent' for o in pending),
                         'lab': {'pending': len(pending), 'done': len(done)},
                         'allergies': [a['substance'] for a in allergies_of(c, pid)]}
+                alerts = ref.vital_alerts(json.loads(cons[0]['data'])) if cons else []
+                crit = sum(1 for o in done if o['critical'] and not o['critical_ack_at'])
+                item['triage'] = ref.triage(alerts, crit, item['urgent'], age_years(v['birth_date']))
                 if clinical:
-                    item['alerts'] = ref.vital_alerts(json.loads(cons[0]['data'])) if cons else []
-                    item['critical'] = sum(1 for o in done if o['critical'] and not o['critical_ack_at'])
+                    item['alerts'] = alerts; item['critical'] = crit
                 if money:
                     item['to_bill'] = sum(x['price'] * x['qty'] for x in unbilled_lines(c, pid, tf))
                     item['due'] = sum(x['patient_share'] - x['paid'] for x in c.execute('SELECT patient_share,paid FROM invoices WHERE patient_id=? AND status IN (?,?)', (pid, INV_UNPAID, INV_PARTIAL)))
                 out.append(item)
+        out.sort(key=lambda x: (-x['triage']['score'], x['since']))  # le plus grave d'abord, puis par ordre d'arrivée
         return self.js(out)
 
     def g_worklist(self, s, q):
@@ -729,7 +748,7 @@ class H(SimpleHTTPRequestHandler):
                 if not x: return missing()
                 p = c.execute('SELECT * FROM patients WHERE id=?', (x['patient_id'],)).fetchone()
                 last = c.execute('SELECT data FROM consultations WHERE patient_id=? ORDER BY created_at DESC LIMIT 1', (x['patient_id'],)).fetchone()
-                weight = json.loads(last['data']).get('poids') if last else ''
+                weight = x['weight'] or (json.loads(last['data']).get('poids') if last else '')
                 audit(c, x['patient_id'], 'impression_ordonnance', s['user_id'])
                 return self.page(pr.prescription(x, p, cl, allergies_of(c, x['patient_id']), weight))
             if kind == 'invoice':
@@ -753,7 +772,7 @@ class H(SimpleHTTPRequestHandler):
         routes = {
             '/api/logout': self.w_logout, '/api/patients': self.w_patient_create, '/api/patients/update': self.w_patient_update,
             '/api/visits': self.w_visit, '/api/visits/close': self.w_visit_close, '/api/consultations': self.w_consultation,
-            '/api/allergies': self.w_allergy, '/api/allergies/remove': self.w_allergy_remove, '/api/prescriptions': self.w_prescription,
+            '/api/allergies': self.w_allergy, '/api/allergies/remove': self.w_allergy_remove, '/api/prescriptions': self.w_prescription, '/api/prescriptions/check': self.w_prescription_check,
             '/api/lab-orders': self.w_lab_order, '/api/lab-orders/results': self.w_lab_results, '/api/lab-orders/validate': self.w_lab_validate,
             '/api/lab-orders/amend': self.w_lab_amend, '/api/lab-orders/cancel': self.w_lab_cancel, '/api/lab-orders/ack': self.w_lab_ack,
             '/api/records': self.w_record, '/api/invoices': self.w_invoice, '/api/invoices/pay': self.w_pay, '/api/invoices/cancel': self.w_invoice_cancel,
@@ -912,32 +931,58 @@ class H(SimpleHTTPRequestHandler):
             audit(c, a['patient_id'], 'retrait_allergie', s['user_id'])
         broadcast_later(); return self.js({'ok': True})
 
-    def w_prescription(self, s, d):
-        if not self.permitted(s, CARE): return
+    def rx_items(self, d, strict=True):
         raw = d.get('items')
-        if not isinstance(raw, list) or not raw or len(raw) > 20: return self.err('Ajoutez de 1 à 20 médicaments', 400)
+        if not isinstance(raw, list) or len(raw) > 20 or (strict and not raw): raise ValueError('Ajoutez de 1 à 20 médicaments')
         items = []
         for x in raw:
             if not isinstance(x, dict): raise ValueError('Ligne invalide')
             line = {'drug': txt(x, 'drug', 120), 'dosage': txt(x, 'dosage', 200), 'duration': txt(x, 'duration', 60), 'quantity': txt(x, 'quantity', 40)}
             if not line['drug']: continue
-            if not line['dosage']: raise ValueError(f'Posologie manquante pour {line["drug"]}')
+            if strict and not line['dosage']: raise ValueError(f'Posologie manquante pour {line["drug"]}')
             items.append(line)
-        if not items: return self.err('Ajoutez au moins un médicament', 400)
+        if strict and not items: raise ValueError('Ajoutez au moins un médicament')
+        return items
+
+    def rx_weight(self, c, d, pid):
+        """Poids saisi sur l'ordonnance, sinon dernier poids de consultation récent."""
+        raw = str(d.get('weight', '') or '').strip()
+        if raw:
+            w = ref.to_float(raw)
+            if w is None or not 0.3 <= w <= 300: raise ValueError('Poids invalide (entre 0,3 et 300 kg)')
+            return w
+        return recent_weight(c, pid)
+
+    def w_prescription_check(self, s, d):
+        """Contrôle à blanc pendant la saisie : rien n'est enregistré."""
+        if not self.permitted(s, CARE): return
+        items = self.rx_items(d, strict=False)
         with db() as c:
             p = self.patient_or_404(c, d)
             if not p: return
-            allergies = allergies_of(c, p['id'])
-            conflicts = [{'drug': x['drug'], 'allergies': hits} for x in items if (hits := ref.allergy_conflicts(x['drug'], allergies))]
+            w = self.rx_weight(c, d, p['id'])
+            r = ref.rx_check(items, allergies_of(c, p['id']), w, age_years(p['birth_date']))
+        return self.js({**r, 'weight': w})
+
+    def w_prescription(self, s, d):
+        if not self.permitted(s, CARE): return
+        items = self.rx_items(d)
+        with db() as c:
+            p = self.patient_or_404(c, d)
+            if not p: return
+            w = self.rx_weight(c, d, p['id'])
+            check = ref.rx_check(items, allergies_of(c, p['id']), w, age_years(p['birth_date']))
             override = txt(d, 'override_reason', 300)
-            if conflicts and not override:
-                return self.js({'error': 'Allergie connue : confirmation motivée nécessaire', 'conflicts': conflicts}, 409)
+            if check['blocking'] and not override:
+                return self.js({'error': 'Alerte de sécurité : confirmation motivée nécessaire', **check, 'weight': w}, 409)
             rid = str(uuid.uuid4())
-            c.execute('INSERT INTO prescriptions(id,patient_id,visit_id,items,notes,prescriber,override_reason,author_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+            c.execute('INSERT INTO prescriptions(id,patient_id,visit_id,items,notes,prescriber,override_reason,author_id,created_at,weight,alerts) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                       (rid, p['id'], open_visit(c, p['id']), json.dumps(items, ensure_ascii=False), txt(d, 'notes', 1000),
-                       txt(d, 'prescriber', 120) or s['full_name'] or s['username'], override if conflicts else '', s['user_id'], now()))
+                       txt(d, 'prescriber', 120) or s['full_name'] or s['username'], override if check['blocking'] else '', s['user_id'], now(),
+                       f'{w:g}' if w else '', json.dumps([a['text'] for a in check['alerts'] if a['level'] == 'high'], ensure_ascii=False)))
             audit(c, p['id'], 'ordonnance', s['user_id'])
-            if conflicts: audit(c, p['id'], 'alerte_allergie_outrepassee', s['user_id'])
+            if check['conflicts']: audit(c, p['id'], 'alerte_allergie_outrepassee', s['user_id'])
+            if any(a['level'] == 'high' for a in check['alerts']): audit(c, p['id'], 'alerte_dose_outrepassee', s['user_id'])
         broadcast_later(); return self.js({'id': rid}, 201)
 
     # --- Laboratoire

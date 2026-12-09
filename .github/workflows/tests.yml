@@ -1,0 +1,45 @@
+name: Tests (macOS, Windows, Linux)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.os }} · Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ['3.10', '3.13']
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Essais automatiques (données fictives uniquement)
+        run: python -m unittest discover -s tests -v
+      - name: Démarrage réel du serveur via le lanceur
+        shell: bash
+        env:
+          CLINIC_NO_BROWSER: '1'
+          CLINIC_PORT: '8812'
+          CLINIC_DB: ${{ runner.temp }}/ci.sqlite3
+          CLINIC_BACKUP_DIR: ${{ runner.temp }}/sauvegardes
+          CLINIC_ERROR_LOG: ${{ runner.temp }}/erreurs.log
+        run: |
+          python -c "import app, secrets; app.init(); app.create_user('admin', 'admin', secrets.token_urlsafe(18), 'Admin CI')"
+          python lancer.py > "$RUNNER_TEMP/serveur.log" 2>&1 &
+          for i in $(seq 1 20); do
+            python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8812/', timeout=2)" 2>/dev/null && { echo "Serveur prêt"; exit 0; }
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/serveur.log"; exit 1

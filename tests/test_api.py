@@ -3,10 +3,10 @@
 Lancer depuis le dossier du projet :  python3 -m unittest discover -s tests -v
 Aucune donnée réelle : patients et comptes sont créés pour l'essai puis effacés.
 """
-import http.client, json, os, secrets, sys, tempfile, threading, unittest
+import datetime, http.client, json, os, secrets, sys, tempfile, threading, unittest
 from pathlib import Path
 
-TMP = tempfile.TemporaryDirectory()
+TMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
 os.environ['CLINIC_DB'] = str(Path(TMP.name) / 'essai.sqlite3')
 os.environ['CLINIC_ERROR_LOG'] = str(Path(TMP.name) / 'erreurs.log')
 os.environ['CLINIC_BACKUP_DIR'] = str(Path(TMP.name) / 'sauvegardes')
@@ -269,6 +269,44 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(cash.call('POST', '/api/invoices/cancel', {'invoice_id': inv2['id']})[0], 400)
         self.assertEqual(cash.call('POST', '/api/invoices/cancel', {'invoice_id': inv2['id'], 'reason': 'Erreur'})[0], 200)
         self.assertEqual(cash.call('GET', '/api/billing/patient/' + pid)[1]['lines'][0]['source'], src)
+
+    def test_securite_ordonnance(self):
+        nurse = self.client('infirmier1')
+        # Nom commercial : « Augmentin » doit déclencher l'alerte pénicillines
+        adult = self.new_patient()
+        nurse.call('POST', '/api/allergies', {'patient_id': adult, 'substance': 'Pénicillines'})
+        st, b = nurse.call('POST', '/api/prescriptions', {'patient_id': adult, 'items': [{'drug': 'Augmentin 1 g', 'dosage': '1 cp × 2/jour'}]})
+        self.assertEqual(st, 409); self.assertEqual(b['conflicts'][0]['allergies'], ['Pénicillines'])
+        # Enfant de 3 ans : poids obligatoire, surdosage bloquant, conseil de dose en direct
+        child = self.new_patient(birth_date=(datetime.date.today() - datetime.timedelta(days=3 * 365 + 30)).isoformat())
+        rx = {'patient_id': child, 'items': [{'drug': 'Paracétamol 500 mg cp', 'dosage': '1 cp × 4/jour'}]}
+        st, b = nurse.call('POST', '/api/prescriptions', rx)
+        self.assertEqual(st, 409); self.assertIn('Poids obligatoire', b['alerts'][0]['text'])
+        st, b = nurse.call('POST', '/api/prescriptions', {**rx, 'weight': '12'})
+        self.assertEqual(st, 409); self.assertTrue(any('Surdosage' in a['text'] for a in b['alerts']))
+        st, b = nurse.call('POST', '/api/prescriptions/check', {'patient_id': child, 'weight': '12', 'items': [{'drug': 'Paracétamol sirop 120 mg/5 ml', 'dosage': '7,5 ml × 4/jour'}]})
+        self.assertEqual(st, 200); self.assertFalse(b['blocking']); self.assertIn('7,5 ml', b['hints']['0'])
+        st, b = nurse.call('POST', '/api/prescriptions', {'patient_id': child, 'weight': '12', 'items': [{'drug': 'Paracétamol sirop 120 mg/5 ml', 'dosage': '7,5 ml × 4/jour'}]})
+        self.assertEqual(st, 201, b)
+        st, b = nurse.call('POST', '/api/prescriptions', {**rx, 'weight': '12', 'override_reason': 'Essai de motif'})
+        self.assertEqual(st, 201, b)
+        audit = [r['action'] for r in self.client('admin1').call('GET', '/api/admin/audit?q=dose')[1]]
+        self.assertIn('alerte_dose_outrepassee', audit)
+        self.assertEqual(nurse.call('POST', '/api/prescriptions', {**rx, 'weight': '9999'})[0], 400)
+        self.assertEqual(self.client('caisse1').call('POST', '/api/prescriptions/check', rx)[0], 403)
+
+    def test_tableau_par_gravite(self):
+        nurse = self.client('infirmier1')
+        calm, sick = self.new_patient(), self.new_patient()
+        nurse.call('POST', '/api/visits', {'patient_id': calm, 'reason': 'Contrôle'})
+        nurse.call('POST', '/api/visits', {'patient_id': sick, 'reason': 'Fièvre'})
+        nurse.call('POST', '/api/consultations', {'patient_id': sick, 'data': {'temperature': '40.5', 'motifs': 'Essai'}})
+        rows = nurse.call('GET', '/api/board')[1]
+        ids = [r['patient_id'] for r in rows]
+        self.assertLess(ids.index(sick), ids.index(calm))
+        self.assertEqual(next(r for r in rows if r['patient_id'] == sick)['triage']['level'], 'Urgent')
+        front = next(r for r in self.client('caisse1').call('GET', '/api/board')[1] if r['patient_id'] == sick)
+        self.assertEqual(front['triage']['level'], 'Urgent'); self.assertNotIn('alerts', front)
 
     def test_tableau_du_jour(self):
         pid = self.new_patient(); nurse = self.client('infirmier1')

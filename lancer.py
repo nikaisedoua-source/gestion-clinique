@@ -1,0 +1,50 @@
+"""Lanceur multiplateforme (macOS, Windows, Linux) : vérifie Python, crée le premier
+compte administrateur s'il n'existe encore aucun compte, démarre l'application et ouvre
+le navigateur. Les fichiers Lancer.command (macOS), Lancer.bat (Windows) et lancer.sh
+(Linux) appellent simplement ce script.
+"""
+import os
+import sys
+import threading
+import webbrowser
+
+if sys.version_info < (3, 10):
+    raise SystemExit('Python 3.10 ou plus récent est nécessaire : https://www.python.org/downloads/')
+
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.getcwd())
+for stream in (sys.stdout, sys.stderr):  # accents lisibles dans la console Windows
+    try: stream.reconfigure(encoding='utf-8')
+    except (AttributeError, ValueError): pass
+
+import app  # noqa: E402
+
+
+def first_admin():
+    """Premier lancement : aucune personne ne peut encore se connecter, on crée l'administrateur."""
+    with app.db() as c:
+        if c.execute('SELECT COUNT(*) FROM users').fetchone()[0]: return
+    print('\nPremier lancement : création du compte administrateur.')
+    print('Ce compte crée ensuite les comptes des autres agents (menu Administration).\n')
+    while True:
+        name = input('Identifiant de connexion (ex. admin) : ').strip() or 'admin'
+        try:
+            app.create_user_cli(name, 'admin'); return
+        except SystemExit as e:
+            print(f'  {e} — recommencez.\n')
+
+
+def main():
+    app.init()
+    if os.getenv('CLINIC_HOST', '127.0.0.1') in ('127.0.0.1', 'localhost', '::1'): first_admin()
+    tls = bool(os.getenv('CLINIC_TLS_CERT') and os.getenv('CLINIC_TLS_KEY'))
+    url = f"{'https' if tls else 'http'}://127.0.0.1:{app.PORT}/"
+    if not os.getenv('CLINIC_NO_BROWSER'):
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    print(f'\nOuvrez {url} dans le navigateur. Pour arrêter : fermez cette fenêtre ou Ctrl+C.\n')
+    sys.argv = sys.argv[:1]
+    app.main()
+
+
+if __name__ == '__main__':
+    main()

@@ -36,7 +36,7 @@
     </section>
     <section class="card">
       <h2>Patients présents aujourd'hui</h2>
-      <p>Visites ouvertes, dans l'ordre d'arrivée. Cliquez sur une ligne pour ouvrir le dossier.</p>
+      <p>Les patients les plus graves en premier (constantes, valeurs critiques, analyses urgentes), puis par ordre d'arrivée. Cliquez sur une ligne pour ouvrir le dossier.</p>
       <div class="table-wrap"><table class="board"><thead><tr><th>N°</th><th>Patient</th><th>Arrivée</th><th>Étape</th><th>Alertes</th><th>Caisse</th></tr></thead>
       <tbody id="boardRows"></tbody></table></div>
     </section>
@@ -136,10 +136,11 @@
   <button type="button" class="close" data-close>×</button>
   <small class="eyebrow">PRESCRIPTION</small><h2>Ordonnance</h2>
   <div id="rxAllergies"></div>
+  <div id="rxGeneral" class="rx-general"></div>
   <table class="rx-lines"><thead><tr><th>Médicament</th><th>Posologie</th><th>Durée</th><th>Qté</th><th></th></tr></thead><tbody id="rxLines"></tbody></table>
   <button type="button" class="ghost small" id="rxAdd">＋ Ajouter un médicament</button>
   <datalist id="drugList"></datalist>
-  <div class="two"><label>Prescripteur<input name="prescriber"></label><label>Conseils / remarques<input name="notes" placeholder="Ex. boire beaucoup d'eau, revenir si fièvre persiste"></label></div>
+  <div class="three"><label>Poids (kg)<input name="weight" inputmode="decimal" autocomplete="off" placeholder="Ex. 12,5"></label><label>Prescripteur<input name="prescriber"></label><label>Conseils / remarques<input name="notes" placeholder="Ex. boire beaucoup d'eau, revenir si fièvre persiste"></label></div>
   <div id="rxConflict" class="conflict" hidden></div>
   <div class="actions"><button type="button" class="ghost" data-close>Annuler</button><button>Enregistrer et imprimer</button></div>
 </form></dialog>

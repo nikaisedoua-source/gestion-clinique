@@ -7,26 +7,36 @@ L’ergonomie s’inspire des pratiques des grands dossiers patients hospitalier
 ## Parcours
 
 1. **Accueil** : recherche par numéro de dossier, nom, prénom ou téléphone. À la création, les dossiers au nom et à la date de naissance proches sont proposés pour éviter les doublons; la création reste possible après confirmation. Les données administratives restent modifiables.
-2. **Tableau « Aujourd’hui »** : patients présents dans l’ordre d’arrivée, étape (attente, au laboratoire, résultats disponibles…), alertes (constantes anormales, valeurs critiques, allergies) et montant restant à encaisser.
+2. **Tableau « Aujourd’hui »** : patients présents, **les plus graves en premier** (étiquette *Urgent* ou *Prioritaire* calculée à partir des constantes, des valeurs critiques, des analyses urgentes et de l’âge), puis dans l’ordre d’arrivée; une notification signale l’arrivée d’un nouveau patient urgent. Le tableau montre aussi l’étape (attente, au laboratoire, résultats disponibles…), alertes (constantes anormales, valeurs critiques, allergies) et montant restant à encaisser.
 3. **Infirmier ou médecin** : fiche de consultation (données administratives, antécédents, constantes, examens complémentaires, diagnostic, conduite à tenir). L’IMC, la tranche d’âge et les alertes sur les constantes sont calculés pendant la saisie. Les allergies du patient sont rappelées en tête de fiche.
 4. **Allergies** : saisie par substance ou classe (pénicillines, sulfamides…), réaction et gravité, ou mention « Aucune allergie connue ». Le bandeau du dossier distingue allergies connues, aucune allergie et non renseignées.
-5. **Ordonnance** : lignes de médicaments avec posologie et durée proposées. Si un médicament appartient à une classe à laquelle le patient est allergique, l’enregistrement est bloqué; il n’est possible qu’avec un motif, inscrit au journal d’audit. L’ordonnance s’imprime au format A5.
+5. **Ordonnance** : lignes de médicaments avec posologie et durée proposées. Les noms commerciaux courants (Augmentin, Doliprane, Coartem, Bactrim…) sont reconnus. Si un médicament appartient à une classe à laquelle le patient est allergique, l’enregistrement est bloqué. **Le poids est obligatoire chez l’enfant de moins de 12 ans** (prérempli depuis une consultation de moins de 30 jours) : pendant la saisie, la dose conseillée pour le poids s’affiche sous chaque ligne (en mg et en ml pour un sirop) et un surdosage par prise ou par jour bloque l’enregistrement. Toute alerte bloquante ne se contourne qu’avec un motif, inscrit au journal d’audit. L’ordonnance s’imprime au format A5.
 6. **Demande d’analyses** : NFS, biochimie, GE/CRP/Widal, bilan prénatal, en *Routine* ou *Urgent* (les urgences passent en tête de la liste du laboratoire).
 7. **Technicien de laboratoire** : saisit les résultats. Les valeurs hors normes (↑ ↓) et critiques (‼) sont signalées pendant la saisie, avec le résultat antérieur du patient (antériorité) à côté.
 8. **Biologiste** : valide. La validation doit être faite par une autre personne que la saisie. Un résultat validé ne se modifie plus : il se *rectifie* avec un motif, l’ancienne version restant dans l’historique et sur la fiche. Une demande non validée peut être annulée avec un motif.
 9. **Valeur critique** : un résultat validé comportant une valeur critique apparaît en rouge dans le dossier et sur le tableau du jour jusqu’à ce qu’un infirmier ou médecin indique l’avoir prise en compte (nom, heure et action notés).
-10. **Caisse** : liste des actes non facturés (consultations, analyses) et des factures non soldées. La facture reprend les tarifs, les actes ajoutés, le taux de prise en charge (CMU 70 % par défaut) et la part patient. Paiements partiels en espèces, Orange Money, MTN MoMo, Moov Money, Wave, carte ou chèque, avec référence de transaction et monnaie à rendre. Le reçu porte le montant en lettres. Une facture s’annule avec un motif, jamais ne s’efface. Le journal de caisse du jour totalise par mode de paiement.
+10. **Caisse** : liste des actes non facturés (consultations, analyses) et des factures non soldées. La facture reprend les tarifs, les actes ajoutés, le taux de prise en charge (CMU 70 % par défaut) et la part patient. Paiements partiels en espèces, Orange Money, MTN MoMo, Moov Money, Wave, carte ou chèque, avec référence de transaction et monnaie à rendre. Le reçu A5 est pensé pour rassurer le patient : cachet *PAYÉ*, *ACOMPTE* ou *À RÉGLER*, détail des prestations, part prise en charge et part patient, montant reçu et reste à payer, montant en lettres, mode et référence de chaque paiement, nom de la personne qui a encaissé et case cachet/signature. Une facture s’annule avec un motif, jamais ne s’efface. Le journal de caisse du jour totalise par mode de paiement.
 11. **Administration** : création, modification, réinitialisation du mot de passe et désactivation des comptes; coordonnées de la clinique imprimées en pied de page; tarifs; sauvegardes; journal d’audit filtrable.
 
 Documents imprimables : fiche de résultats (`/print/lab/<id>`, mention *PROVISOIRE* avant validation), fiche de consultation, ordonnance A5 et reçu de caisse.
 
 Le catalogue des analyses, les unités, les normes, les seuils critiques, les champs de la fiche de consultation, la liste de médicaments, les classes d’allergie, les tarifs par défaut et les modes de paiement sont dans `referentiel.py`. Les normes reprennent les modèles Word du laboratoire. **À faire confirmer par la clinique** : les normes et seuils critiques (remarques « À CONFIRMER »), les tarifs (indicatifs, modifiables dans *Administration*), le taux de prise en charge CMU et les coordonnées de la clinique.
 
-Le code se trouve dans ce dépôt sur le disque de la clinique. Le dépôt GitHub associé est privé. La base SQLite, les sauvegardes et les secrets sont exclus de Git; les données restent sur cet ordinateur.
+Le code se trouve dans ce dépôt sur le disque de la clinique. Le dépôt GitHub associé est public : il ne contient que du code et des données fictives. La base SQLite, les sauvegardes et les secrets sont exclus de Git; les données restent sur cet ordinateur.
 
-## Lancer sur cet ordinateur
+## Lancer sur cet ordinateur (macOS, Windows, Linux)
 
-Python 3.10 ou plus récent suffit (aucun paquet à installer). Récupérer le code puis, depuis le dossier du projet, exécuter :
+Python 3.10 ou plus récent suffit (aucun paquet à installer). Le plus simple est de double-cliquer sur le lanceur de votre système, dans le dossier du projet :
+
+| Système | Lanceur | Python |
+| --- | --- | --- |
+| macOS | `Lancer.command` (clic droit → *Ouvrir* la première fois) | [python.org](https://www.python.org/downloads/macos/) ou Homebrew |
+| Windows 10/11 | `Lancer.bat` | [python.org](https://www.python.org/downloads/windows/), cocher *Add python.exe to PATH* |
+| Linux | `./lancer.sh` | `sudo apt install python3` (Debian/Ubuntu) ou `sudo dnf install python3` (Fedora) |
+
+Au premier lancement, le lanceur demande l’identifiant et le mot de passe du compte administrateur, puis ouvre le navigateur sur l’application. Fermer la fenêtre du lanceur (ou Ctrl+C) arrête le serveur proprement. Les essais automatiques tournent à chaque envoi sur GitHub sous Ubuntu, Windows et macOS (Python 3.10 et 3.13), voir `.github/workflows/tests.yml`.
+
+Sans lanceur, depuis le dossier du projet :
 
 ```sh
 python3 app.py
@@ -92,7 +102,7 @@ Vérifier aussi la syntaxe avec `python3 -m py_compile app.py referentiel.py imp
 
 La version actuelle utilise un fichier SQLite local. Les sauvegardes sont automatiques et vérifiées, mais ni chiffrées par l’application ni copiées hors site : le chiffrement au repos dépend du chiffrement du disque (FileVault sur ce Mac) et la copie externe reste à organiser. L’authentification multifacteur, la révocation centralisée, les procédures d’incident et la surveillance ne sont pas faites.
 
-Le contrôle allergie/médicament repose sur une liste courte de classes et de médicaments courants; il ne remplace ni une base médicamenteuse validée ni le jugement du prescripteur, et ne vérifie pas les interactions ni les doses. Les fiches de consultation ne sont pas modifiables après enregistrement (une nouvelle fiche s’ajoute). Le journal d’audit n’est pas immuable. Les autorisations ont besoin d’une revue clinique et de sécurité. La conformité au droit ivoirien (protection des données de santé) n’a pas été évaluée.
+Le contrôle allergie/médicament repose sur une liste courte de classes et de médicaments courants; il ne remplace ni une base médicamenteuse validée ni le jugement du prescripteur. Le contrôle des doses ne couvre qu’une quinzaine de molécules courantes (règles de `referentiel.py`, à faire valider par un pharmacien ou un pédiatre) et ne vérifie ni les interactions, ni l’insuffisance rénale ou hépatique. Les fiches de consultation ne sont pas modifiables après enregistrement (une nouvelle fiche s’ajoute). Le journal d’audit n’est pas immuable. Les autorisations ont besoin d’une revue clinique et de sécurité. La conformité au droit ivoirien (protection des données de santé) n’a pas été évaluée.
 
 Utiliser uniquement des dossiers fictifs et des tests synthétiques. Ne saisir, importer ou partager aucun renseignement de patient. Avant un pilote réel, faire examiner le logiciel par un professionnel de la sécurité et de la santé numérique et tester les sauvegardes et la restauration.
 
@@ -103,7 +113,9 @@ Utiliser uniquement des dossiers fictifs et des tests synthétiques. Ne saisir, 
 - `impression.py` : fiches de résultats et de consultation, ordonnance et reçu imprimables.
 - `sauvegarde.py` : sauvegardes vérifiées et rotation.
 - `static/` : interface Web, logo de la clinique et feuille de style d’impression.
+- `lancer.py`, `Lancer.command`, `Lancer.bat`, `lancer.sh` : lanceurs macOS, Windows et Linux (premier administrateur, ouverture du navigateur).
 - `tests/` : essais d’intégration sur base temporaire.
+- `.github/workflows/tests.yml` : essais automatiques sous Ubuntu, Windows et macOS.
 - `clinic-demo.sqlite3` et `sauvegardes/` : base locale créée au démarrage et ses copies; elles ne doivent jamais être commitées.
 - `schema.sql` : ébauche de schéma PostgreSQL pour une évolution future; elle n’est pas utilisée par l’application actuelle.
 - `ARCHITECTURE.md` : état actuel et pistes de conception.
